@@ -1,130 +1,170 @@
 //! # jouleon-mcp
 //!
-//! MCP server for Jouleon (Model Context Protocol, JSON-RPC 2.0 over stdio).
+//! MCP server for Jouleon (Model Context Protocol), built on the official Rust SDK
+//! [`rmcp`]. Transport: stdio (newline-delimited JSON-RPC 2.0), started by `jouleon mcp`.
 //!
-//! Phase 0 implements the small subset of MCP that tool-calling clients need
-//! (`initialize`, `tools/list`, `tools/call`, `ping`) without extra dependencies.
-//! Phase 3 moves to the official Rust SDK (`rmcp`) and adds the localhost HTTP transport,
-//! resources and prompts. The tools themselves come from [`jouleon_ai::tools`].
+//! The server only maps MCP requests to [`jouleon_ai::tools`]: `tools/list` is derived from
+//! [`jouleon_ai::tools::specs`] and `tools/call` forwards to [`jouleon_ai::tools::call`], so
+//! every tool has exactly one definition, shared with the built-in assistant. There is no tool
+//! logic and no physics here.
+//!
+//! The async runtime (tokio, current-thread) lives only in this crate; `jouleon-core` stays
+//! synchronous and free of threads.
+//!
+//! Connecting a client is described in `crates/jouleon-mcp/README.md`.
 
-use std::io::{BufRead, Write};
+use std::sync::Arc;
 
-use serde_json::{json, Value};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
+use serde_json::Value;
+use tokio::io::{AsyncRead, AsyncWrite};
 
-/// MCP protocol revision this server implements.
-pub const PROTOCOL_VERSION: &str = "2025-06-18";
+/// Instructions sent to the client in the `initialize` response.
+pub const INSTRUCTIONS: &str = "Jouleon calculates power losses and junction temperatures in \
+power electronics. Use list_components to see available parts, then a calculation tool. \
+All numbers are SI units (V, A, W, Hz, K/W); temperatures in °C.";
 
-/// Handles one JSON-RPC message. Returns `None` for notifications (no response).
-pub fn handle_message(msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+/// The Jouleon MCP server handler. Stateless; every request goes to [`jouleon_ai::tools`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct JouleonServer;
 
-    // Notifications (no id) never get a response.
-    let id = id?;
-
-    let result = match method {
-        "initialize" => Ok(json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": { "tools": {} },
-            "serverInfo": { "name": "jouleon", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Jouleon calculates power losses and junction temperatures in power electronics. \
-                             Use list_components to see available parts, then a calculation tool."
-        })),
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({
-            "tools": jouleon_ai::tools::specs().iter().map(|t| json!({
-                "name": t.name,
-                "description": t.description,
-                "inputSchema": t.input_schema,
-            })).collect::<Vec<_>>()
-        })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            if !jouleon_ai::tools::specs().iter().any(|t| t.name == name) {
-                Err((-32602, format!("unknown tool: {name}")))
-            } else {
-                // Tool errors are results with isError, so the model can read and correct them.
-                Ok(match jouleon_ai::tools::call(name, &args) {
-                    Ok(v) => json!({
-                        "content": [{ "type": "text", "text": v.to_string() }],
-                        "structuredContent": v,
-                        "isError": false
-                    }),
-                    Err(e) => {
-                        json!({ "content": [{ "type": "text", "text": e }], "isError": true })
-                    }
-                })
-            }
-        }
-        other => Err((-32601, format!("method not found: {other}"))),
-    };
-
-    Some(match result {
-        Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-        Err((code, message)) => {
-            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
-        }
-    })
+/// Converts one shared tool spec into the MCP tool description.
+///
+/// Fails if the spec's input schema is not a JSON object (MCP requires an object schema).
+fn to_mcp_tool(spec: jouleon_ai::tools::ToolSpec) -> Result<Tool, ErrorData> {
+    match spec.input_schema {
+        Value::Object(schema) => Ok(Tool::new(spec.name, spec.description, Arc::new(schema))),
+        _ => Err(ErrorData::internal_error(
+            format!("input schema of tool {} is not a JSON object", spec.name),
+            None,
+        )),
+    }
 }
 
-/// Runs the server on the given streams (newline-delimited JSON-RPC, as in MCP stdio).
-pub fn serve(input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle_message(&msg),
-            Err(e) => Some(
-                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } }),
-            ),
-        };
-        if let Some(r) = response {
-            writeln!(output, "{r}")?;
-            output.flush()?;
-        }
+/// All tools as MCP tool descriptions, in the order of [`jouleon_ai::tools::specs`].
+pub fn tools() -> Result<Vec<Tool>, ErrorData> {
+    jouleon_ai::tools::specs()
+        .into_iter()
+        .map(to_mcp_tool)
+        .collect()
+}
+
+impl ServerHandler for JouleonServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("jouleon", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
     }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(tools()?))
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        jouleon_ai::tools::specs()
+            .into_iter()
+            .find(|t| t.name == name)
+            .and_then(|t| to_mcp_tool(t).ok())
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let name = request.name.as_ref();
+        if !jouleon_ai::tools::specs().iter().any(|t| t.name == name) {
+            // Unknown tool is a protocol error (JSON-RPC -32602), as the MCP spec says.
+            return Err(ErrorData::invalid_params(
+                format!("unknown tool: {name}"),
+                None,
+            ));
+        }
+        let args = Value::Object(request.arguments.unwrap_or_default());
+        // Tool errors are results with isError, so the model can read and correct them.
+        let result = match jouleon_ai::tools::call(name, &args) {
+            // MCP requires `structuredContent` to be a JSON object; other results (e.g. the
+            // array from `list_components`) go out as JSON text only.
+            Ok(v) if v.is_object() => CallToolResult::structured(v),
+            Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
+            Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
+        };
+        Ok(result.into())
+    }
+}
+
+/// Runs the server on the given async streams until the client closes the connection.
+///
+/// `reader` receives client messages, `writer` gets server messages (newline-delimited
+/// JSON-RPC, as in the MCP stdio transport). Must run inside a tokio runtime.
+pub async fn serve<R, W>(reader: R, writer: W) -> std::io::Result<()>
+where
+    R: AsyncRead + Send + Unpin + 'static,
+    W: AsyncWrite + Send + Unpin + 'static,
+{
+    let running = JouleonServer
+        .serve((reader, writer))
+        .await
+        .map_err(std::io::Error::other)?;
+    running.waiting().await.map_err(std::io::Error::other)?;
     Ok(())
 }
 
-/// Runs the server on stdin/stdout.
+/// Runs the server on stdin/stdout until the client closes stdin. Entry point of `jouleon mcp`.
+///
+/// Builds a single-threaded tokio runtime for the duration of the call.
 pub fn serve_stdio() -> std::io::Result<()> {
-    serve(std::io::stdin().lock(), std::io::stdout().lock())
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let (stdin, stdout) = rmcp::transport::stdio();
+            serve(stdin, stdout).await
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
-    fn run(lines: &[Value]) -> Vec<Value> {
-        let input: String = lines.iter().map(|l| format!("{l}\n")).collect();
-        let mut out = Vec::new();
-        serve(input.as_bytes(), &mut out).unwrap();
-        String::from_utf8(out)
-            .unwrap()
-            .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
-            .collect()
+    #[test]
+    fn tool_list_matches_shared_specs() {
+        let specs = jouleon_ai::tools::specs();
+        let tools = tools().unwrap();
+        assert_eq!(tools.len(), specs.len());
+        for (tool, spec) in tools.iter().zip(&specs) {
+            assert_eq!(tool.name, spec.name);
+            assert_eq!(tool.description.as_deref(), Some(spec.description));
+            assert_eq!(
+                Value::Object((*tool.input_schema).clone()),
+                spec.input_schema
+            );
+        }
     }
 
     #[test]
-    fn session() {
-        let out = run(&[
-            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":PROTOCOL_VERSION,"capabilities":{},"clientInfo":{"name":"test","version":"0"}}}),
-            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
-            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
-            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_components","arguments":{}}}),
-            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"buck_losses","arguments":{"v_in":48}}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"nope"}),
-        ]);
-        assert_eq!(out.len(), 5, "notification must not get a response");
-        assert_eq!(out[0]["result"]["serverInfo"]["name"], "jouleon");
-        assert!(out[1]["result"]["tools"].as_array().unwrap().len() >= 2);
-        assert_eq!(out[2]["result"]["isError"], false);
-        assert_eq!(out[3]["result"]["isError"], true);
-        assert_eq!(out[4]["error"]["code"], -32601);
+    fn non_object_schema_is_rejected() {
+        let spec = jouleon_ai::tools::ToolSpec {
+            name: "bad",
+            description: "bad",
+            input_schema: json!(true),
+        };
+        assert!(to_mcp_tool(spec).is_err());
+    }
+
+    #[test]
+    fn get_tool_finds_known_tools_only() {
+        assert!(JouleonServer.get_tool("buck_losses").is_some());
+        assert!(JouleonServer.get_tool("nope").is_none());
     }
 }

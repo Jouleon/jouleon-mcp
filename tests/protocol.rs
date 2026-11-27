@@ -1,0 +1,226 @@
+//! Protocol tests: raw newline-delimited JSON-RPC messages, as an MCP client sends them over
+//! stdio, against the server running in-process on an in-memory duplex pipe.
+//!
+//! The expected tool list comes from `jouleon_ai::tools::specs()` (the single definition), and
+//! the expected tool results from `jouleon_ai::tools::call()`: the server must pass them through
+//! unchanged.
+
+use std::collections::HashMap;
+
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines};
+
+/// Protocol revision the test client asks for (one with the `initialize` handshake).
+const CLIENT_PROTOCOL: &str = "2025-06-18";
+
+/// Simple line client on the two halves of a duplex pipe.
+struct LineClient<R, W> {
+    rx: Lines<BufReader<R>>,
+    tx: W,
+    pending: HashMap<i64, Value>,
+}
+
+impl<R, W> LineClient<R, W>
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    async fn send(&mut self, msg: Value) {
+        let line = format!("{msg}\n");
+        self.tx.write_all(line.as_bytes()).await.unwrap();
+        self.tx.flush().await.unwrap();
+    }
+
+    /// Sends a request and waits for the response with the same id.
+    async fn request(&mut self, id: i64, method: &str, params: Value) -> Value {
+        self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+            .await;
+        loop {
+            if let Some(r) = self.pending.remove(&id) {
+                return r;
+            }
+            let line = self
+                .rx
+                .next_line()
+                .await
+                .unwrap()
+                .expect("server closed the stream before answering");
+            let msg: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(msg["jsonrpc"], "2.0", "not JSON-RPC 2.0: {msg}");
+            // Server requests or notifications (no numeric id) are not expected here.
+            let rid = msg["id"]
+                .as_i64()
+                .unwrap_or_else(|| panic!("unexpected: {msg}"));
+            self.pending.insert(rid, msg);
+        }
+    }
+}
+
+async fn start() -> (
+    LineClient<tokio::io::ReadHalf<DuplexStream>, tokio::io::WriteHalf<DuplexStream>>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+) {
+    let (client_side, server_side) = tokio::io::duplex(1 << 16);
+    let (server_read, server_write) = tokio::io::split(server_side);
+    let server = tokio::spawn(jouleon_mcp::serve(server_read, server_write));
+    let (client_read, client_write) = tokio::io::split(client_side);
+    let client = LineClient {
+        rx: BufReader::new(client_read).lines(),
+        tx: client_write,
+        pending: HashMap::new(),
+    };
+    (client, server)
+}
+
+/// Starts the server and runs the initialize handshake. Returns the initialize response.
+async fn initialized() -> (
+    LineClient<tokio::io::ReadHalf<DuplexStream>, tokio::io::WriteHalf<DuplexStream>>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+    Value,
+) {
+    let (mut c, server) = start().await;
+    let init = c
+        .request(
+            1,
+            "initialize",
+            json!({
+                "protocolVersion": CLIENT_PROTOCOL,
+                "capabilities": {},
+                "clientInfo": { "name": "jouleon-test", "version": "0" }
+            }),
+        )
+        .await;
+    c.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .await;
+    (c, server, init)
+}
+
+#[tokio::test]
+async fn initialize_reports_server_info_and_tools_capability() {
+    let (_c, _server, init) = initialized().await;
+    let r = &init["result"];
+    assert_eq!(r["serverInfo"]["name"], "jouleon", "{init}");
+    assert_eq!(r["protocolVersion"], CLIENT_PROTOCOL, "{init}");
+    assert!(r["capabilities"]["tools"].is_object(), "{init}");
+    assert!(r["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("list_components"));
+}
+
+#[tokio::test]
+async fn tools_list_is_the_shared_tool_list() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tools = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    let specs = jouleon_ai::tools::specs();
+    assert_eq!(tools.len(), specs.len(), "{r}");
+    for (tool, spec) in tools.iter().zip(&specs) {
+        assert_eq!(tool["name"], spec.name);
+        assert_eq!(tool["description"], spec.description);
+        assert_eq!(tool["inputSchema"], spec.input_schema);
+    }
+}
+
+#[tokio::test]
+async fn tools_call_passes_result_through_unchanged() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "list_components", "arguments": {} }),
+        )
+        .await;
+    let expected = jouleon_ai::tools::call("list_components", &json!({})).unwrap();
+    let result = &r["result"];
+    assert_eq!(result["isError"], false, "{r}");
+    // `list_components` returns an array; MCP only allows an object as `structuredContent`,
+    // so the array travels as JSON text.
+    assert!(expected.is_array());
+    assert!(result.get("structuredContent").is_none(), "{r}");
+    assert_eq!(result["content"][0]["type"], "text");
+    let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text, expected);
+}
+
+#[tokio::test]
+async fn tools_call_buck_losses_matches_direct_call() {
+    let (mut c, _server, _) = initialized().await;
+    let components = jouleon_ai::tools::call("list_components", &json!({})).unwrap();
+    let part = components[0]["id"].as_str().unwrap();
+    let args = json!({
+        "v_in": 48.0, "v_out": 12.0, "i_out": 20.0, "i_ripple": 4.0, "f_sw": 200e3,
+        "high_side": part, "low_side": part, "t_ambient": 40.0, "r_th_case_ambient": 2.0
+    });
+    let expected = jouleon_ai::tools::call("buck_losses", &args).unwrap();
+    let r = c
+        .request(
+            4,
+            "tools/call",
+            json!({ "name": "buck_losses", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(expected.is_object());
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap(), expected);
+}
+
+#[tokio::test]
+async fn tools_call_invalid_arguments_is_a_tool_error() {
+    let (mut c, _server, _) = initialized().await;
+    let args = json!({ "v_in": 48 });
+    let expected = jouleon_ai::tools::call("buck_losses", &args).unwrap_err();
+    let r = c
+        .request(
+            5,
+            "tools/call",
+            json!({ "name": "buck_losses", "arguments": args }),
+        )
+        .await;
+    // A tool error is a result with isError, so the model can read and correct it.
+    assert!(r.get("error").is_none(), "{r}");
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert_eq!(r["result"]["content"][0]["text"], expected, "{r}");
+}
+
+#[tokio::test]
+async fn tools_call_unknown_tool_is_invalid_params() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c
+        .request(
+            6,
+            "tools/call",
+            json!({ "name": "no_such_tool", "arguments": {} }),
+        )
+        .await;
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    assert!(r["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("no_such_tool"));
+}
+
+#[tokio::test]
+async fn unknown_method_is_method_not_found() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(7, "nope/nothing", json!({})).await;
+    assert_eq!(r["error"]["code"], -32601, "{r}");
+}
+
+#[tokio::test]
+async fn ping_answers_and_server_ends_when_client_closes() {
+    let (mut c, server, _) = initialized().await;
+    let r = c.request(8, "ping", json!({})).await;
+    assert!(r["result"].is_object(), "{r}");
+    drop(c);
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), server).await;
+    ended
+        .expect("server did not stop after the client closed the stream")
+        .unwrap()
+        .unwrap();
+}
