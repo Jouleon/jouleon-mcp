@@ -89,9 +89,18 @@ fn not_found() -> HttpResponse {
 /// the current tokio runtime. Must run inside a tokio runtime. Useful for tests (bind port 0
 /// and read the port with [`TcpListener::local_addr`]); the command line uses [`serve_http`].
 pub async fn serve_http_on(listener: TcpListener) -> std::io::Result<()> {
+    serve_http_on_with(JouleonServer::new(), listener).await
+}
+
+/// Like [`serve_http_on`], with the given server (e.g. one with a project directory). Every
+/// HTTP session gets a clone of `server`.
+pub async fn serve_http_on_with(
+    server: JouleonServer,
+    listener: TcpListener,
+) -> std::io::Result<()> {
     let bind = listener.local_addr()?.ip();
     let service = StreamableHttpService::new(
-        || Ok(JouleonServer),
+        move || Ok(server.clone()),
         Arc::new(LocalSessionManager::default()),
         config_for(bind),
     );
@@ -123,6 +132,11 @@ pub async fn serve_http_on(listener: TcpListener) -> std::io::Result<()> {
 /// authentication), prints the endpoint URL to stderr and serves on a single-threaded tokio
 /// runtime. Returns an error if the address cannot be bound.
 pub fn serve_http(addr: SocketAddr) -> std::io::Result<()> {
+    serve_http_with(JouleonServer::new(), addr)
+}
+
+/// Like [`serve_http`], with the given server (e.g. one with a project directory).
+pub fn serve_http_with(server: JouleonServer, addr: SocketAddr) -> std::io::Result<()> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -130,7 +144,7 @@ pub fn serve_http(addr: SocketAddr) -> std::io::Result<()> {
             let listener = TcpListener::bind(addr).await?;
             let local = listener.local_addr()?;
             eprintln!("jouleon MCP server listening on http://{local}{MCP_PATH}");
-            serve_http_on(listener).await
+            serve_http_on_with(server, listener).await
         })
 }
 
