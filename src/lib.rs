@@ -1,7 +1,9 @@
 //! # jouleon-mcp
 //!
 //! MCP server for Jouleon (Model Context Protocol), built on the official Rust SDK
-//! [`rmcp`]. Transport: stdio (newline-delimited JSON-RPC 2.0), started by `jouleon mcp`.
+//! [`rmcp`]. Transports: stdio (newline-delimited JSON-RPC 2.0), started by `jouleon mcp`, and
+//! Streamable HTTP on `http://127.0.0.1:8765/mcp` by default, started by `jouleon mcp --http`
+//! (see [`http`]). Both use the same [`JouleonServer`] handler.
 //!
 //! The server only maps MCP requests to [`jouleon_ai::tools`]: `tools/list` is derived from
 //! [`jouleon_ai::tools::specs`] and `tools/call` forwards to [`jouleon_ai::tools::call`], so
@@ -14,6 +16,9 @@
 //! Connecting a client is described in `crates/jouleon-mcp/README.md`.
 
 use std::sync::Arc;
+
+pub mod http;
+pub use http::{serve_http, serve_http_on};
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,

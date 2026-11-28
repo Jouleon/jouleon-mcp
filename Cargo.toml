@@ -11,7 +11,13 @@ rust-version.workspace = true
 jouleon-ai = { workspace = true }
 serde_json = { workspace = true }
 rmcp = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["rt", "time", "net"] }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+bytes = { workspace = true }
+tower-service = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros", "io-util", "time"] }
+tokio = { workspace = true, features = ["rt", "macros", "io-util", "time", "net"] }
+hyper = { workspace = true, features = ["client"] }

@@ -1,12 +1,16 @@
 # jouleon-mcp
 
 MCP server (Model Context Protocol) for Jouleon, built on the official Rust SDK
-[`rmcp`](https://github.com/modelcontextprotocol/rust-sdk). Transport: stdio. The server is
-started by the `jouleon` binary from `jouleon-cli`:
+[`rmcp`](https://github.com/modelcontextprotocol/rust-sdk). Transports: stdio and Streamable
+HTTP. The server is started by the `jouleon` binary from `jouleon-cli`:
 
 ```bash
-jouleon mcp          # reads JSON-RPC from stdin, writes to stdout, ends when stdin closes
+jouleon mcp          # stdio: reads JSON-RPC from stdin, writes to stdout, ends when stdin closes
+jouleon mcp --http   # Streamable HTTP on http://127.0.0.1:8765/mcp, runs until stopped (Ctrl+C)
+jouleon mcp --http --port 9000 --bind 127.0.0.1
 ```
+
+Both transports use the same handler and the same tools.
 
 The tools are the ones from `jouleon_ai::tools::specs()` (today: `list_components`,
 `buck_losses`); the server adds no tool logic of its own. All numbers are SI units
@@ -37,6 +41,31 @@ your local configuration; Claude Code then asks once to approve the project serv
 connection with `claude mcp list` (expected: `jouleon: … - √ Connected`) or `/mcp` inside
 Claude Code.
 
+### Over HTTP
+
+Start the server once (it keeps running and can serve several clients), then register the URL:
+
+```bash
+jouleon mcp --http
+claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
+```
+
+## HTTP transport and security
+
+- Endpoint: `POST`/`GET`/`DELETE` on `/mcp` (MCP Streamable HTTP, sessions via
+  `Mcp-Session-Id`); every other path answers `404`. The startup line on stderr names the URL;
+  `--port 0` picks a free port.
+- Binds `127.0.0.1` by default. The server has **no authentication**: `--bind` with a
+  non-loopback address (e.g. `0.0.0.0`) exposes every tool to the network and prints a warning
+  to stderr.
+- DNS rebinding protection (required by the MCP transport specification for local servers):
+  the `Host` header must be `localhost`, `127.0.0.1`, `::1` or the bind address, and an
+  `Origin` header, if present, must be a loopback origin (`http(s)://localhost`, `127.0.0.1`,
+  `[::1]`, any port) or the bind address. Other values get `403 Forbidden`. Clients that send
+  no `Origin` (Claude Code, scripts) are not affected. With an unspecified bind (`0.0.0.0`,
+  `::`) the `Host` check is off, because the server cannot know its external names; the
+  `Origin` check stays on.
+
 ## Connect Claude Desktop or other clients
 
 Any MCP client that starts stdio servers works. Example `claude_desktop_config.json` /
@@ -66,4 +95,9 @@ Any MCP client that starts stdio servers works. Example `claude_desktop_config.j
 
 - `tests/protocol.rs`: raw JSON-RPC lines over an in-memory pipe (initialize, tools/list,
   tools/call success and error cases, unknown method, shutdown on close).
+- `tests/http.rs`: the HTTP server on an ephemeral port with a minimal hyper client
+  (initialize, tools/list, tools/call, foreign `Origin`/`Host` rejected with 403, 404 on other
+  paths).
 - `crates/jouleon-cli/tests/mcp_stdio.rs`: runs `jouleon mcp` as a child process over stdio.
+- `crates/jouleon-cli/tests/mcp_http.rs`: runs `jouleon mcp --http --port 0` as a child process
+  (handshake and tool list over HTTP, warning on a non-loopback bind).
