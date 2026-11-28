@@ -91,6 +91,9 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
   `::`) the `Host` check is off, because the server cannot know its external names; the
   `Origin` check stays on.
 
+Ready-made Claude Code workspace with `.mcp.json` (stdio and HTTP), example projects and three
+walkthroughs: [examples/claude-code](../../examples/claude-code/README.md).
+
 ## Connect Claude Desktop or other clients
 
 Any MCP client that starts stdio servers works. Example `claude_desktop_config.json` /
