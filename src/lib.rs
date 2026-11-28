@@ -10,19 +10,30 @@
 //! every tool has exactly one definition, shared with the built-in assistant. There is no tool
 //! logic and no physics here.
 //!
+//! Resources ([`resources`]): `jouleon://component/{id}` (the `get_component` result) and, when
+//! the server has a project directory, `jouleon://project/{name}` (a `.jouleon` file, read-only)
+//! and `jouleon://project/{name}/result` (its `evaluate_project` result). Prompts
+//! ([`prompts`]): `loss_balance`, `size_heatsink`, `compare_parts`.
+//!
 //! The async runtime (tokio, current-thread) lives only in this crate; `jouleon-core` stays
 //! synchronous and free of threads.
 //!
 //! Connecting a client is described in `crates/jouleon-mcp/README.md`.
 
+use std::path::Path;
 use std::sync::Arc;
 
 pub mod http;
-pub use http::{serve_http, serve_http_on};
+pub mod prompts;
+pub mod resources;
+pub use http::{serve_http, serve_http_on, serve_http_on_with, serve_http_with};
+pub use resources::ProjectDir;
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
+    GetPromptResponse, Implementation, ListPromptsResult, ListResourceTemplatesResult,
+    ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
+    ReadResourceResponse, ReadResourceResult, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
@@ -32,11 +43,63 @@ use tokio::io::{AsyncRead, AsyncWrite};
 /// Instructions sent to the client in the `initialize` response.
 pub const INSTRUCTIONS: &str = "Jouleon calculates power losses and junction temperatures in \
 power electronics. Use list_components to see available parts, then a calculation tool. \
-All numbers are SI units (V, A, W, Hz, K/W); temperatures in °C.";
+Resources: jouleon://component/{id} and, with a project directory, jouleon://project/{name} \
+and jouleon://project/{name}/result. Take every number from a tool or resource; never \
+calculate values yourself. All numbers are SI units (V, A, W, Hz, K/W); temperatures in °C.";
 
-/// The Jouleon MCP server handler. Stateless; every request goes to [`jouleon_ai::tools`].
-#[derive(Debug, Clone, Copy, Default)]
-pub struct JouleonServer;
+/// The Jouleon MCP server handler. Every request goes to [`jouleon_ai::tools`]; the only state
+/// is the optional, read-only project directory for `jouleon://project/...` resources.
+#[derive(Debug, Clone, Default)]
+pub struct JouleonServer {
+    project_dir: Option<Arc<ProjectDir>>,
+}
+
+impl JouleonServer {
+    /// A server without project directory: tools, component resources and prompts only.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A server that serves the `*.jouleon` files directly inside `dir` as read-only
+    /// resources. Fails if `dir` does not exist or is not a directory.
+    pub fn with_project_dir(dir: &Path) -> std::io::Result<Self> {
+        Ok(Self {
+            project_dir: Some(Arc::new(ProjectDir::open(dir)?)),
+        })
+    }
+
+    /// The project directory, if any.
+    pub fn project_dir(&self) -> Option<&ProjectDir> {
+        self.project_dir.as_deref()
+    }
+
+    /// Runs this server on the given async streams until the client closes the connection
+    /// (newline-delimited JSON-RPC). Must run inside a tokio runtime.
+    pub async fn run<R, W>(self, reader: R, writer: W) -> std::io::Result<()>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
+    {
+        let running = self
+            .serve((reader, writer))
+            .await
+            .map_err(std::io::Error::other)?;
+        running.waiting().await.map_err(std::io::Error::other)?;
+        Ok(())
+    }
+
+    /// Runs this server on stdin/stdout until the client closes stdin, on a single-threaded
+    /// tokio runtime. Entry point of `jouleon mcp`.
+    pub fn run_stdio(self) -> std::io::Result<()> {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let (stdin, stdout) = rmcp::transport::stdio();
+                self.run(stdin, stdout).await
+            })
+    }
+}
 
 /// Converts one shared tool spec into the MCP tool description.
 ///
@@ -61,9 +124,15 @@ pub fn tools() -> Result<Vec<Tool>, ErrorData> {
 
 impl ServerHandler for JouleonServer {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("jouleon", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS)
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_prompts()
+                .enable_resources()
+                .enable_tools()
+                .build(),
+        )
+        .with_server_info(Implementation::new("jouleon", env!("CARGO_PKG_VERSION")))
+        .with_instructions(INSTRUCTIONS)
     }
 
     async fn list_tools(
@@ -105,9 +174,56 @@ impl ServerHandler for JouleonServer {
         };
         Ok(result.into())
     }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult::with_all_items(resources::list(
+            self.project_dir(),
+        )))
+    }
+
+    async fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, ErrorData> {
+        Ok(ListResourceTemplatesResult::with_all_items(
+            resources::templates(self.project_dir()),
+        ))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let contents = resources::read(&request.uri, self.project_dir())?;
+        Ok(ReadResourceResult::new(vec![contents]).into())
+    }
+
+    async fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, ErrorData> {
+        Ok(ListPromptsResult::with_all_items(prompts::list()))
+    }
+
+    async fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetPromptResponse, ErrorData> {
+        let args = request.arguments.unwrap_or_default();
+        Ok(prompts::get_prompt(&request.name, &args, self.project_dir())?.into())
+    }
 }
 
-/// Runs the server on the given async streams until the client closes the connection.
+/// Runs a server without project directory on the given async streams until the client
+/// closes the connection. See [`JouleonServer::run`].
 ///
 /// `reader` receives client messages, `writer` gets server messages (newline-delimited
 /// JSON-RPC, as in the MCP stdio transport). Must run inside a tokio runtime.
@@ -116,25 +232,13 @@ where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
-    let running = JouleonServer
-        .serve((reader, writer))
-        .await
-        .map_err(std::io::Error::other)?;
-    running.waiting().await.map_err(std::io::Error::other)?;
-    Ok(())
+    JouleonServer::new().run(reader, writer).await
 }
 
-/// Runs the server on stdin/stdout until the client closes stdin. Entry point of `jouleon mcp`.
-///
-/// Builds a single-threaded tokio runtime for the duration of the call.
+/// Runs a server without project directory on stdin/stdout until the client closes stdin.
+/// See [`JouleonServer::run_stdio`].
 pub fn serve_stdio() -> std::io::Result<()> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?
-        .block_on(async {
-            let (stdin, stdout) = rmcp::transport::stdio();
-            serve(stdin, stdout).await
-        })
+    JouleonServer::new().run_stdio()
 }
 
 #[cfg(test)]
@@ -169,7 +273,7 @@ mod tests {
 
     #[test]
     fn get_tool_finds_known_tools_only() {
-        assert!(JouleonServer.get_tool("buck_losses").is_some());
-        assert!(JouleonServer.get_tool("nope").is_none());
+        assert!(JouleonServer::new().get_tool("buck_losses").is_some());
+        assert!(JouleonServer::new().get_tool("nope").is_none());
     }
 }

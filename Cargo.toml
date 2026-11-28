@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 jouleon-ai = { workspace = true }
+jouleon-library = { workspace = true }
 serde_json = { workspace = true }
 rmcp = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time", "net"] }

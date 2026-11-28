@@ -8,12 +8,14 @@ HTTP. The server is started by the `jouleon` binary from `jouleon-cli`:
 jouleon mcp          # stdio: reads JSON-RPC from stdin, writes to stdout, ends when stdin closes
 jouleon mcp --http   # Streamable HTTP on http://127.0.0.1:8765/mcp, runs until stopped (Ctrl+C)
 jouleon mcp --http --port 9000 --bind 127.0.0.1
+jouleon mcp --project-dir ~/jouleon-projects          # also: project files as resources
+jouleon mcp --http --project-dir ~/jouleon-projects
 ```
 
-Both transports use the same handler and the same tools.
+Both transports use the same handler, the same tools, resources and prompts.
 
-The tools are the ones from `jouleon_ai::tools::specs()` (today: `list_components`,
-`buck_losses`); the server adds no tool logic of its own. All numbers are SI units
+The tools are the ones from `jouleon_ai::tools::specs()` (e.g. `list_components`,
+`buck_losses`, `get_component`, `evaluate_project`); the server adds no tool logic of its own. All numbers are SI units
 (V, A, W, Hz, K/W), temperatures in °C, as stated in each tool description.
 
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
@@ -41,6 +43,29 @@ your local configuration; Claude Code then asks once to approve the project serv
 connection with `claude mcp list` (expected: `jouleon: … - √ Connected`) or `/mcp` inside
 Claude Code.
 
+### With a project directory
+
+`--project-dir <dir>` makes the `*.jouleon` files directly inside `<dir>` available as
+read-only resources (see below). Pass an absolute path; the directory must exist, otherwise
+`jouleon mcp` exits with code 2.
+
+```bash
+claude mcp add jouleon -- jouleon mcp --project-dir "$HOME/jouleon-projects"
+```
+
+or in `.mcp.json` / `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "jouleon": {
+      "command": "jouleon",
+      "args": ["mcp", "--project-dir", "/home/me/jouleon-projects"]
+    }
+  }
+}
+```
+
 ### Over HTTP
 
 Start the server once (it keeps running and can serve several clients), then register the URL:
@@ -66,6 +91,9 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
   `::`) the `Host` check is off, because the server cannot know its external names; the
   `Origin` check stays on.
 
+Ready-made Claude Code workspace with `.mcp.json` (stdio and HTTP), example projects and three
+walkthroughs: [examples/claude-code](../../examples/claude-code/README.md).
+
 ## Connect Claude Desktop or other clients
 
 Any MCP client that starts stdio servers works. Example `claude_desktop_config.json` /
@@ -79,9 +107,49 @@ Any MCP client that starts stdio servers works. Example `claude_desktop_config.j
 }
 ```
 
+## Resources and prompts
+
+Resources (all `application/json`, read-only):
+
+| URI | Content |
+| --- | --- |
+| `jouleon://component/{id}` | Result of the tool `get_component` for library id `id` (record plus `units` map) |
+| `jouleon://project/{name}` | The file `<project dir>/{name}.jouleon`, unchanged |
+| `jouleon://project/{name}/result` | Result of the tool `evaluate_project` on that file (losses in W, `t_j_c` in °C) |
+
+- `resources/list` lists every library component and, with `--project-dir`, every project
+  file and its result. Without `--project-dir` only component resources exist.
+- `resources/templates/list` gives the three URI templates (project templates only with
+  `--project-dir`).
+- `resources/read` calls `jouleon_ai::tools::call` for components and results, so the content
+  is exactly the tool result. Errors: unknown component, missing project or no project
+  directory → `-32002` (resource not found; `-32602` for protocol 2026-07-28 and newer); a
+  project that fails to evaluate → `-32602` with the tool's message.
+- Safety: `{name}` must be one file name (percent-encoded in the URI, optional `.jouleon`
+  suffix). Names with `/`, `\`, `:`, NUL, a leading `.` (hidden files, `..`) or more than one
+  path component are rejected with `-32602`, also when percent-encoded. The resolved path is
+  canonicalised and must lie directly in the project directory, so a symlink pointing outside
+  is rejected and not listed. Files are never written; files over 16 MiB are refused.
+
+Prompts (`prompts/list`, `prompts/get`; all arguments required, English text). Each prompt
+tells the model to take every number from a Jouleon tool or resource and never to calculate,
+estimate or interpolate values itself.
+
+| Prompt | Arguments | Task |
+| --- | --- | --- |
+| `loss_balance` | `project` | validate and evaluate the project, table of per-device losses (W) and `t_j_c` (°C), totals as returned |
+| `size_heatsink` | `project`, `t_j_max_c` (°C) | largest heat-sink thermal resistance (K/W) with every `t_j_c` ≤ `t_j_max_c`, by bisection over `evaluate_project` calls |
+| `compare_parts` | `topology` (`buck`, `half_bridge`, `b6`), `parts` (comma-separated ids, ≥ 2) | same operating point through `buck_losses` / `half_bridge_losses` / `b6_losses`, one call per part |
+
+With `--project-dir` the `project` argument must name an existing project; the file is
+attached to the prompt as an embedded resource. Without it the prompt asks the model to get
+the file content from the user. Unknown part ids, topologies or prompt names and invalid
+arguments are `-32602`.
+
 ## Behaviour
 
-- `initialize`: server name `jouleon`, `tools` capability, short usage instructions. The
+- `initialize`: server name `jouleon`, `tools`, `resources` and `prompts` capabilities, short
+  usage instructions. The
   protocol version is negotiated by `rmcp` (2024-11-05 up to 2025-11-25 with handshake).
 - `tools/list`: one entry per `jouleon_ai::tools::specs()` item, same name, description and
   input schema.
@@ -95,9 +163,15 @@ Any MCP client that starts stdio servers works. Example `claude_desktop_config.j
 
 - `tests/protocol.rs`: raw JSON-RPC lines over an in-memory pipe (initialize, tools/list,
   tools/call success and error cases, unknown method, shutdown on close).
+- `tests/resources_prompts.rs`: resources/list, resources/templates/list, resources/read
+  (components, a project fixture copied from `jouleon-io/tests/data` into a temp dir, its
+  result), path traversal and escaping symlinks rejected, prompts/list and prompts/get.
 - `tests/http.rs`: the HTTP server on an ephemeral port with a minimal hyper client
   (initialize, tools/list, tools/call, foreign `Origin`/`Host` rejected with 403, 404 on other
   paths).
 - `crates/jouleon-cli/tests/mcp_stdio.rs`: runs `jouleon mcp` as a child process over stdio.
 - `crates/jouleon-cli/tests/mcp_http.rs`: runs `jouleon mcp --http --port 0` as a child process
-  (handshake and tool list over HTTP, warning on a non-loopback bind).
+  (handshake and tool list over HTTP, warning on a non-loopback bind, project resource with
+  `--project-dir`).
+- `crates/jouleon-cli/tests/mcp_project_dir.rs`: `jouleon mcp --project-dir` over stdio
+  (project resource list and result, traversal rejected, exit code 2 for a missing directory).
