@@ -125,6 +125,51 @@ async fn tools_list_is_the_shared_tool_list() {
 }
 
 #[tokio::test]
+async fn tools_list_has_the_circuit_tools() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tools = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    for name in ["transient_simulate", "periodic_steady_state"] {
+        let tool = tools
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing in tools/list: {r}"));
+        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        assert!(tool["inputSchema"]["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("dt_max")));
+    }
+}
+
+#[tokio::test]
+async fn tools_call_transient_simulate_matches_direct_call() {
+    let (mut c, _server, _) = initialized().await;
+    let args = json!({
+        "circuit": { "elements": [
+            { "kind": "voltage_source", "name": "V1", "nodes": ["in", "0"], "v": 10.0 },
+            { "kind": "resistor", "name": "R1", "nodes": ["in", "out"], "r": 1000.0 },
+            { "kind": "capacitor", "name": "C1", "nodes": ["out", "0"], "c": 1e-6 }
+        ]},
+        "t_stop": 1e-3, "dt_max": 1e-5,
+        "probes": [{ "name": "v_c", "kind": "voltage", "nodes": ["out", "0"] }],
+        "sample_times": [5e-4]
+    });
+    let expected = jouleon_ai::tools::call("transient_simulate", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "transient_simulate", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+}
+
+#[tokio::test]
 async fn tools_call_passes_result_through_unchanged() {
     let (mut c, _server, _) = initialized().await;
     let r = c
