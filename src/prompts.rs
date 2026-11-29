@@ -10,7 +10,7 @@ use rmcp::model::{
 use rmcp::ErrorData;
 use serde_json::{json, Value};
 
-use crate::resources::{self, ProjectDir};
+use crate::resources::{self, ProjectSources};
 
 /// Sentence that every prompt ends with.
 pub const NO_CALCULATION_RULE: &str = "Rule: take every number (losses, temperatures, \
@@ -33,7 +33,8 @@ fn arg(name: &str, description: &str) -> PromptArgument {
 }
 
 const PROJECT_ARG: &str = "Project name: a .jouleon file in the server's project directory \
-(resource jouleon://project/{name}, see resources/list), without extension";
+(resource jouleon://project/{name}, see resources/list), without extension; current is the \
+project open in the Jouleon desktop app when the app hosts the server";
 
 /// The prompt list (`prompts/list`).
 pub fn list() -> Vec<Prompt> {
@@ -105,11 +106,12 @@ fn get(args: &JsonObject, name: &str) -> Result<String, ErrorData> {
 
 /// The project argument: a checked name, and the file content when the server can read it.
 ///
-/// With a project directory the project must exist there; the file goes into the prompt as an
-/// embedded resource. Without one the prompt asks the model to get the file from the user.
-fn project(args: &JsonObject, dir: Option<&ProjectDir>) -> Result<ProjectArg, ErrorData> {
+/// With a project directory (or `current` with the app's open project) the project must exist
+/// there; the file goes into the prompt as an embedded resource. Without one the prompt asks
+/// the model to get the file from the user.
+fn project(args: &JsonObject, src: ProjectSources<'_>) -> Result<ProjectArg, ErrorData> {
     let name = resources::project_name(&get(args, "project")?)?;
-    let content = dir.map(|d| d.read(&name)).transpose()?;
+    let content = src.read(&name)?;
     Ok(ProjectArg { name, content })
 }
 
@@ -157,8 +159,8 @@ fn result(description: &str, text: String, attachment: Option<PromptMessage>) ->
     GetPromptResult::new(messages).with_description(description)
 }
 
-fn loss_balance(args: &JsonObject, dir: Option<&ProjectDir>) -> Result<GetPromptResult, ErrorData> {
-    let p = project(args, dir)?;
+fn loss_balance(args: &JsonObject, src: ProjectSources<'_>) -> Result<GetPromptResult, ErrorData> {
+    let p = project(args, src)?;
     let text = format!(
         "Make a loss balance of the Jouleon project {name}.\n\n{source}\n\n\
          Steps:\n\
@@ -181,11 +183,8 @@ fn loss_balance(args: &JsonObject, dir: Option<&ProjectDir>) -> Result<GetPrompt
     ))
 }
 
-fn size_heatsink(
-    args: &JsonObject,
-    dir: Option<&ProjectDir>,
-) -> Result<GetPromptResult, ErrorData> {
-    let p = project(args, dir)?;
+fn size_heatsink(args: &JsonObject, src: ProjectSources<'_>) -> Result<GetPromptResult, ErrorData> {
+    let p = project(args, src)?;
     let t_raw = get(args, "t_j_max_c")?;
     let t_j_max: f64 = t_raw
         .parse()
@@ -291,11 +290,11 @@ fn compare_parts(args: &JsonObject) -> Result<GetPromptResult, ErrorData> {
 pub fn get_prompt(
     name: &str,
     args: &JsonObject,
-    dir: Option<&ProjectDir>,
+    src: ProjectSources<'_>,
 ) -> Result<GetPromptResult, ErrorData> {
     match name {
-        "loss_balance" => loss_balance(args, dir),
-        "size_heatsink" => size_heatsink(args, dir),
+        "loss_balance" => loss_balance(args, src),
+        "size_heatsink" => size_heatsink(args, src),
         "compare_parts" => compare_parts(args),
         _ => Err(ErrorData::invalid_params(
             format!("unknown prompt: {name}"),
@@ -326,7 +325,7 @@ mod tests {
             "topology": "buck", "parts": "example-si-100v, example-si-100v"
         }));
         for p in list() {
-            let r = get_prompt(&p.name, &args, None).unwrap();
+            let r = get_prompt(&p.name, &args, ProjectSources::default()).unwrap();
             assert!(text(&r).contains(NO_CALCULATION_RULE), "{}", p.name);
         }
     }
@@ -363,7 +362,7 @@ mod tests {
             ("nope", json!({})),
         ];
         for (name, args) in bad {
-            let e = get_prompt(name, &obj(args.clone()), None).unwrap_err();
+            let e = get_prompt(name, &obj(args.clone()), ProjectSources::default()).unwrap_err();
             assert_eq!(
                 e.code,
                 rmcp::model::ErrorCode::INVALID_PARAMS,
@@ -377,7 +376,7 @@ mod tests {
         let r = get_prompt(
             "size_heatsink",
             &obj(json!({ "project": "a", "t_j_max_c": 150 })),
-            None,
+            ProjectSources::default(),
         )
         .unwrap();
         assert!(text(&r).contains("150 °C"));

@@ -4,6 +4,7 @@
 //! protocol work (sessions, SSE streams, JSON-RPC) is done by `rmcp`'s
 //! [`StreamableHttpService`] with the same [`JouleonServer`] handler as the stdio transport;
 //! this module only accepts TCP connections and serves HTTP/1.1 on them with `hyper`.
+//! [`spawn_http`] runs the same server on a background thread for the desktop app.
 //!
 //! DNS rebinding protection, as the MCP transport specification requires for local servers:
 //! the `Host` header must name a loopback host (`localhost`, `127.0.0.1`, `::1`) or the bind
@@ -14,6 +15,7 @@
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
@@ -23,6 +25,7 @@ use hyper_util::rt::TokioIo;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 
 use crate::JouleonServer;
 
@@ -146,6 +149,86 @@ pub fn serve_http_with(server: JouleonServer, addr: SocketAddr) -> std::io::Resu
             eprintln!("jouleon MCP server listening on http://{local}{MCP_PATH}");
             serve_http_on_with(server, listener).await
         })
+}
+
+/// An MCP HTTP server running on its own thread, started by [`spawn_http`]. Used by the
+/// desktop app (through `jouleon-ffi`), which must keep running while the server serves.
+///
+/// [`HttpServer::stop`] (or dropping the value) ends the server: the listener is closed and
+/// open connections and sessions are dropped.
+#[derive(Debug)]
+pub struct HttpServer {
+    addr: SocketAddr,
+    shutdown: Option<oneshot::Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl HttpServer {
+    /// The bound address (with the actual port when port 0 was requested).
+    pub fn local_addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    /// The endpoint URL, e.g. `http://127.0.0.1:8765/mcp`.
+    pub fn url(&self) -> String {
+        format!("http://{}{MCP_PATH}", self.addr)
+    }
+
+    /// Stops the server and waits until its thread has ended.
+    pub fn stop(mut self) {
+        self.shutdown_and_join();
+    }
+
+    fn shutdown_and_join(&mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for HttpServer {
+    fn drop(&mut self) {
+        self.shutdown_and_join();
+    }
+}
+
+/// Binds `addr` and serves MCP over Streamable HTTP with `server` on a new thread (own
+/// single-threaded tokio runtime) until the returned [`HttpServer`] is stopped or dropped.
+///
+/// The address is bound before this function returns, so a port in use is reported here and
+/// port 0 gives a free port (see [`HttpServer::local_addr`]). Prints nothing. Use a loopback
+/// address: the server has no authentication.
+pub fn spawn_http(server: JouleonServer, addr: SocketAddr) -> std::io::Result<HttpServer> {
+    let std_listener = std::net::TcpListener::bind(addr)?;
+    std_listener.set_nonblocking(true)?;
+    let local = std_listener.local_addr()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let (tx, rx) = oneshot::channel::<()>();
+    let thread = std::thread::Builder::new()
+        .name("jouleon-mcp-http".into())
+        .spawn(move || {
+            runtime.block_on(async move {
+                let listener = match TcpListener::from_std(std_listener) {
+                    Ok(l) => l,
+                    Err(_) => return,
+                };
+                tokio::spawn(serve_http_on_with(server, listener));
+                // Runs until stop() sends or the HttpServer is dropped (sender dropped).
+                let _ = rx.await;
+            });
+            // Dropping the runtime here cancels the accept loop and every connection task.
+            drop(runtime);
+        })?;
+    Ok(HttpServer {
+        addr: local,
+        shutdown: Some(tx),
+        thread: Some(thread),
+    })
 }
 
 #[cfg(test)]

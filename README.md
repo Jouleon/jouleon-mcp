@@ -91,6 +91,22 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
   `::`) the `Host` check is off, because the server cannot know its external names; the
   `Origin` check stays on.
 
+### From the desktop app
+
+The Jouleon app can host the same HTTP server: *Einstellungen → MCP-Server aktivieren* (off by
+default; port field, default 8765, 0 picks a free port). The app shows the URL and the command
+to paste into Claude Code:
+
+```bash
+claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
+```
+
+The app binds `127.0.0.1` only. The project open in the editor is the read-only resource
+`jouleon://project/current`; every edit in the app is visible to the next `resources/read`.
+Agents cannot change the project. In code: `JouleonServer::with_current_project` with a
+`CurrentProject` handle, and `spawn_http` runs the server on its own thread until
+`HttpServer::stop` (used by `jouleon-ffi`: `mcp_start`, `mcp_stop`, `mcp_set_current_project`).
+
 Ready-made Claude Code workspace with `.mcp.json` (stdio and HTTP), example projects and three
 walkthroughs: [examples/claude-code](../../examples/claude-code/README.md).
 
@@ -116,6 +132,8 @@ Resources (all `application/json`, read-only):
 | `jouleon://component/{id}` | Result of the tool `get_component` for library id `id` (record plus `units` map) |
 | `jouleon://project/{name}` | The file `<project dir>/{name}.jouleon`, unchanged |
 | `jouleon://project/{name}/result` | Result of the tool `evaluate_project` on that file (losses in W, `t_j_c` in °C) |
+| `jouleon://project/current` | Only when the desktop app hosts the server: the project open in the editor (`.jouleon` JSON, unsaved edits included) |
+| `jouleon://project/current/result` | Result of `evaluate_project` on that project |
 
 - `resources/list` lists every library component and, with `--project-dir`, every project
   file and its result. Without `--project-dir` only component resources exist.
@@ -168,7 +186,10 @@ arguments are `-32602`.
   result), path traversal and escaping symlinks rejected, prompts/list and prompts/get.
 - `tests/http.rs`: the HTTP server on an ephemeral port with a minimal hyper client
   (initialize, tools/list, tools/call, foreign `Origin`/`Host` rejected with 403, 404 on other
-  paths).
+  paths); `spawn_http` with a `CurrentProject`: `jouleon://project/current` and its result
+  follow the handle, the port closes on stop.
+- `crates/jouleon-ffi/tests/mcp_host.rs`: the app's bridge functions (`mcp_start`,
+  `mcp_set_current_project`, `mcp_stop`) with a std-socket HTTP client.
 - `crates/jouleon-cli/tests/mcp_stdio.rs`: runs `jouleon mcp` as a child process over stdio.
 - `crates/jouleon-cli/tests/mcp_http.rs`: runs `jouleon mcp --http --port 0` as a child process
   (handshake and tool list over HTTP, warning on a non-loopback bind, project resource with

@@ -12,7 +12,9 @@
 //!
 //! Resources ([`resources`]): `jouleon://component/{id}` (the `get_component` result) and, when
 //! the server has a project directory, `jouleon://project/{name}` (a `.jouleon` file, read-only)
-//! and `jouleon://project/{name}/result` (its `evaluate_project` result). Prompts
+//! and `jouleon://project/{name}/result` (its `evaluate_project` result); when the desktop app
+//! hosts the server ([`JouleonServer::with_current_project`], [`http::spawn_http`]),
+//! `jouleon://project/current` is the project open in the app. Prompts
 //! ([`prompts`]): `loss_balance`, `size_heatsink`, `compare_parts`.
 //!
 //! The async runtime (tokio, current-thread) lives only in this crate; `jouleon-core` stays
@@ -26,8 +28,10 @@ use std::sync::Arc;
 pub mod http;
 pub mod prompts;
 pub mod resources;
-pub use http::{serve_http, serve_http_on, serve_http_on_with, serve_http_with};
-pub use resources::ProjectDir;
+pub use http::{
+    serve_http, serve_http_on, serve_http_on_with, serve_http_with, spawn_http, HttpServer,
+};
+pub use resources::{CurrentProject, ProjectDir, ProjectSources};
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
@@ -44,14 +48,17 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub const INSTRUCTIONS: &str = "Jouleon calculates power losses and junction temperatures in \
 power electronics. Use list_components to see available parts, then a calculation tool. \
 Resources: jouleon://component/{id} and, with a project directory, jouleon://project/{name} \
-and jouleon://project/{name}/result. Take every number from a tool or resource; never \
+and jouleon://project/{name}/result; when the Jouleon app hosts the server, \
+jouleon://project/current is the project open in the app. Take every number from a tool or resource; never \
 calculate values yourself. All numbers are SI units (V, A, W, Hz, K/W); temperatures in °C.";
 
 /// The Jouleon MCP server handler. Every request goes to [`jouleon_ai::tools`]; the only state
-/// is the optional, read-only project directory for `jouleon://project/...` resources.
+/// is the optional, read-only project directory and the optional handle to the app's open
+/// project for `jouleon://project/...` resources.
 #[derive(Debug, Clone, Default)]
 pub struct JouleonServer {
     project_dir: Option<Arc<ProjectDir>>,
+    current: Option<CurrentProject>,
 }
 
 impl JouleonServer {
@@ -65,12 +72,33 @@ impl JouleonServer {
     pub fn with_project_dir(dir: &Path) -> std::io::Result<Self> {
         Ok(Self {
             project_dir: Some(Arc::new(ProjectDir::open(dir)?)),
+            current: None,
         })
+    }
+
+    /// Serves the project held by `current` as `jouleon://project/current` (and its result),
+    /// read-only. The app updates `current` while the server runs.
+    pub fn with_current_project(mut self, current: CurrentProject) -> Self {
+        self.current = Some(current);
+        self
     }
 
     /// The project directory, if any.
     pub fn project_dir(&self) -> Option<&ProjectDir> {
         self.project_dir.as_deref()
+    }
+
+    /// The handle to the app's open project, if any.
+    pub fn current_project(&self) -> Option<&CurrentProject> {
+        self.current.as_ref()
+    }
+
+    /// The sources of project resources (directory and app project).
+    pub fn project_sources(&self) -> ProjectSources<'_> {
+        ProjectSources {
+            dir: self.project_dir(),
+            current: self.current_project(),
+        }
     }
 
     /// Runs this server on the given async streams until the client closes the connection
@@ -181,7 +209,7 @@ impl ServerHandler for JouleonServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
         Ok(ListResourcesResult::with_all_items(resources::list(
-            self.project_dir(),
+            self.project_sources(),
         )))
     }
 
@@ -191,7 +219,7 @@ impl ServerHandler for JouleonServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, ErrorData> {
         Ok(ListResourceTemplatesResult::with_all_items(
-            resources::templates(self.project_dir()),
+            resources::templates(self.project_sources()),
         ))
     }
 
@@ -200,7 +228,7 @@ impl ServerHandler for JouleonServer {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        let contents = resources::read(&request.uri, self.project_dir())?;
+        let contents = resources::read(&request.uri, self.project_sources())?;
         Ok(ReadResourceResult::new(vec![contents]).into())
     }
 
@@ -218,7 +246,7 @@ impl ServerHandler for JouleonServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<GetPromptResponse, ErrorData> {
         let args = request.arguments.unwrap_or_default();
-        Ok(prompts::get_prompt(&request.name, &args, self.project_dir())?.into())
+        Ok(prompts::get_prompt(&request.name, &args, self.project_sources())?.into())
     }
 }
 

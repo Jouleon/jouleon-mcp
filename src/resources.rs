@@ -6,13 +6,18 @@
 //! - `jouleon://project/{name}`: the content of `<project dir>/{name}.jouleon`, unchanged.
 //! - `jouleon://project/{name}/result`: the result of the tool `evaluate_project` on that file.
 //!
+//! - `jouleon://project/current` and `jouleon://project/current/result`: the project open in
+//!   the desktop app ([`CurrentProject`]), when the app hosts the server.
+//!
 //! Project resources exist only when the server has a project directory (`jouleon mcp
-//! --project-dir <dir>`). Names are single file names without extension; separators, `..`,
+//! --project-dir <dir>`) or a [`CurrentProject`] handle. With a handle, the name `current`
+//! always means the app's project; a file `current.jouleon` in the directory is not served. Names are single file names without extension; separators, `..`,
 //! hidden names, absolute paths and symlinks that resolve outside the directory are rejected.
 //! Every number comes from [`jouleon_ai::tools::call`]; this module only reads files and maps
 //! URIs to tool calls.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use rmcp::model::{Resource, ResourceContents, ResourceTemplate};
 use rmcp::ErrorData;
@@ -29,7 +34,77 @@ pub const PROJECT_EXTENSION: &str = "jouleon";
 /// Largest project file the server reads, in bytes (16 MiB).
 pub const MAX_PROJECT_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Project name under which the app's open project is served (`jouleon://project/current`).
+pub const CURRENT_NAME: &str = "current";
+
 const JSON_MIME: &str = "application/json";
+
+/// The project open in the desktop app, shared between the app (writer) and the MCP server
+/// (reader). Cloning gives another handle to the same slot.
+///
+/// The content is the project as `.jouleon` JSON text (any supported format version), or
+/// `None` while no project is open. The server only reads it; agents cannot write it.
+#[derive(Debug, Clone, Default)]
+pub struct CurrentProject(Arc<RwLock<Option<String>>>);
+
+impl CurrentProject {
+    /// An empty slot (no project open).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Replaces the project (`None`: no project open). Fails if `json` is larger than
+    /// [`MAX_PROJECT_BYTES`] or not valid JSON; the slot is unchanged then.
+    pub fn set(&self, json: Option<String>) -> Result<(), String> {
+        if let Some(text) = &json {
+            if text.len() as u64 > MAX_PROJECT_BYTES {
+                return Err(format!("project is larger than {MAX_PROJECT_BYTES} bytes"));
+            }
+            serde_json::from_str::<Value>(text)
+                .map_err(|e| format!("project is not valid JSON: {e}"))?;
+        }
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = json;
+        Ok(())
+    }
+
+    /// The current project JSON, if a project is open.
+    pub fn get(&self) -> Option<String> {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// Where project resources come from: a project directory and/or the app's open project.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProjectSources<'a> {
+    /// Directory of `*.jouleon` files (`jouleon mcp --project-dir`).
+    pub dir: Option<&'a ProjectDir>,
+    /// The project open in the desktop app, served as `current`.
+    pub current: Option<&'a CurrentProject>,
+}
+
+impl ProjectSources<'_> {
+    /// True if any project resource can exist.
+    pub fn any(&self) -> bool {
+        self.dir.is_some() || self.current.is_some()
+    }
+
+    /// Content of project `name` (a checked name, see [`project_name`]).
+    ///
+    /// `Ok(None)` if no source can serve the name (no directory, and `name` is not
+    /// [`CURRENT_NAME`] or there is no app handle). `current` with an app handle but no open
+    /// project is `resource_not_found`.
+    pub fn read(&self, name: &str) -> Result<Option<String>, ErrorData> {
+        if let (Some(current), CURRENT_NAME) = (self.current, name) {
+            return current.get().map(Some).ok_or_else(|| {
+                ErrorData::resource_not_found("no project is open in the Jouleon app", None)
+            });
+        }
+        self.dir.map(|d| d.read(name)).transpose()
+    }
+}
 
 /// A resource URI after parsing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,17 +318,17 @@ fn tool(name: &str, args: &Value) -> Result<Value, ErrorData> {
         .map_err(|e| ErrorData::invalid_params(format!("{name}: {e}"), None))
 }
 
-/// Reads one resource. `dir` is the server's project directory, if any.
-pub fn read(uri: &str, dir: Option<&ProjectDir>) -> Result<ResourceContents, ErrorData> {
+/// Reads one resource from the server's project sources.
+pub fn read(uri: &str, src: ProjectSources<'_>) -> Result<ResourceContents, ErrorData> {
     let text = match parse_uri(uri)? {
         ResourceUri::Component(id) => {
             let v = jouleon_ai::tools::call("get_component", &json!({ "id": id }))
                 .map_err(|e| ErrorData::resource_not_found(e, None))?;
             v.to_string()
         }
-        ResourceUri::Project(name) => project_dir(dir)?.read(&name)?,
+        ResourceUri::Project(name) => project(src, &name)?,
         ResourceUri::ProjectResult(name) => {
-            let content = project_dir(dir)?.read(&name)?;
+            let content = project(src, &name)?;
             let project: Value = serde_json::from_str(&content).map_err(|e| {
                 ErrorData::invalid_params(format!("project {name} is not valid JSON: {e}"), None)
             })?;
@@ -263,13 +338,28 @@ pub fn read(uri: &str, dir: Option<&ProjectDir>) -> Result<ResourceContents, Err
     Ok(ResourceContents::text(text, uri).with_mime_type(JSON_MIME))
 }
 
-fn project_dir(dir: Option<&ProjectDir>) -> Result<&ProjectDir, ErrorData> {
-    dir.ok_or_else(|| {
+fn project(src: ProjectSources<'_>, name: &str) -> Result<String, ErrorData> {
+    src.read(name)?.ok_or_else(|| {
         ErrorData::resource_not_found(
             "no project directory configured (start the server with --project-dir <dir>)",
             None,
         )
     })
+}
+
+/// The two resources (file and result) of project `name`.
+fn project_resources(name: &str, file_description: String) -> [Resource; 2] {
+    [
+        Resource::new(project_uri(name, false), format!("project {name}"))
+            .with_description(file_description)
+            .with_mime_type(JSON_MIME),
+        Resource::new(project_uri(name, true), format!("project {name} result"))
+            .with_description(format!(
+                "Result of evaluate_project on project {name}: per-device losses in W, t_j_c \
+                 in °C, total_loss_w in W, efficiency, t_sink_c in °C"
+            ))
+            .with_mime_type(JSON_MIME),
+    ]
 }
 
 /// Library component ids with descriptions: MOSFET-like switches, then IGBT records.
@@ -283,9 +373,9 @@ fn components() -> Vec<(String, String)> {
     switches.chain(igbts).collect()
 }
 
-/// All concrete resources: every library component, and with a project directory each
-/// project file and its evaluation result.
-pub fn list(dir: Option<&ProjectDir>) -> Vec<Resource> {
+/// All concrete resources: every library component, the app's open project (if there is
+/// one) and, with a project directory, each project file, each with its evaluation result.
+pub fn list(src: ProjectSources<'_>) -> Vec<Resource> {
     let mut out: Vec<Resource> = components()
         .into_iter()
         .map(|(id, description)| {
@@ -297,31 +387,33 @@ pub fn list(dir: Option<&ProjectDir>) -> Vec<Resource> {
                 .with_mime_type(JSON_MIME)
         })
         .collect();
-    if let Some(dir) = dir {
+    if src.current.is_some_and(|c| c.get().is_some()) {
+        out.extend(project_resources(
+            CURRENT_NAME,
+            "The project open in the Jouleon desktop app, read-only (JSON, SI units: V, A, Hz, \
+             °C, K/W, s); changes when the user edits it"
+                .to_string(),
+        ));
+    }
+    if let Some(dir) = src.dir {
         for name in dir.names() {
-            out.push(
-                Resource::new(project_uri(&name, false), format!("project {name}"))
-                    .with_description(format!(
-                        "Project file {name}.{PROJECT_EXTENSION} (JSON, SI units: V, A, Hz, °C, \
-                         K/W, s)"
-                    ))
-                    .with_mime_type(JSON_MIME),
-            );
-            out.push(
-                Resource::new(project_uri(&name, true), format!("project {name} result"))
-                    .with_description(format!(
-                        "Result of evaluate_project on {name}.{PROJECT_EXTENSION}: per-device \
-                         losses in W, t_j_c in °C, total_loss_w in W, efficiency, t_sink_c in °C"
-                    ))
-                    .with_mime_type(JSON_MIME),
-            );
+            if src.current.is_some() && name == CURRENT_NAME {
+                continue; // shadowed by the app's project
+            }
+            out.extend(project_resources(
+                &name,
+                format!(
+                    "Project file {name}.{PROJECT_EXTENSION} (JSON, SI units: V, A, Hz, °C, \
+                     K/W, s)"
+                ),
+            ));
         }
     }
     out
 }
 
 /// Resource templates: components always, projects only with a project directory.
-pub fn templates(dir: Option<&ProjectDir>) -> Vec<ResourceTemplate> {
+pub fn templates(src: ProjectSources<'_>) -> Vec<ResourceTemplate> {
     let mut out = vec![ResourceTemplate::new(
             format!("{COMPONENT_PREFIX}{{id}}"),
             "component",
@@ -331,7 +423,7 @@ pub fn templates(dir: Option<&ProjectDir>) -> Vec<ResourceTemplate> {
         )
         .with_mime_type(JSON_MIME)
     ];
-    if dir.is_some() {
+    if src.dir.is_some() {
         out.push(
             ResourceTemplate::new(format!("{PROJECT_PREFIX}{{name}}"), "project")
                 .with_description(
@@ -420,7 +512,7 @@ mod tests {
         let uri = component_uri("example-si-100v");
         let ResourceContents::TextResourceContents {
             text, mime_type, ..
-        } = read(&uri, None).unwrap()
+        } = read(&uri, ProjectSources::default()).unwrap()
         else {
             panic!("expected text contents");
         };
@@ -432,16 +524,60 @@ mod tests {
 
     #[test]
     fn project_without_dir_is_not_found() {
-        let e = read("jouleon://project/buck", None).unwrap_err();
+        let e = read("jouleon://project/buck", ProjectSources::default()).unwrap_err();
         assert_eq!(e.code, rmcp::model::ErrorCode::RESOURCE_NOT_FOUND);
     }
 
     #[test]
     fn every_component_is_listed() {
-        let list = list(None);
+        let list = list(ProjectSources::default());
         let n = jouleon_library::builtin().len() + jouleon_library::builtin_igbts().len();
         assert_eq!(list.len(), n);
         assert!(list.iter().all(|r| r.uri.starts_with(COMPONENT_PREFIX)));
-        assert_eq!(templates(None).len(), 1);
+        assert_eq!(templates(ProjectSources::default()).len(), 1);
+    }
+
+    fn text(c: ResourceContents) -> String {
+        match c {
+            ResourceContents::TextResourceContents { text, .. } => text,
+            _ => panic!("expected text contents"),
+        }
+    }
+
+    #[test]
+    fn current_project_is_served_when_set() {
+        let current = CurrentProject::new();
+        let src = ProjectSources {
+            dir: None,
+            current: Some(&current),
+        };
+        let uri = project_uri(CURRENT_NAME, false);
+        assert_eq!(uri, "jouleon://project/current");
+        // No project open: not found, and not listed.
+        let e = read(&uri, src).unwrap_err();
+        assert_eq!(e.code, rmcp::model::ErrorCode::RESOURCE_NOT_FOUND);
+        assert!(!list(src).iter().any(|r| r.uri == uri));
+
+        current.set(Some(r#"{"name":"x"}"#.into())).unwrap();
+        assert_eq!(text(read(&uri, src).unwrap()), r#"{"name":"x"}"#);
+        assert!(list(src).iter().any(|r| r.uri == uri));
+        assert!(list(src)
+            .iter()
+            .any(|r| r.uri == "jouleon://project/current/result"));
+
+        // Other names are not served without a directory.
+        let e = read("jouleon://project/other", src).unwrap_err();
+        assert_eq!(e.code, rmcp::model::ErrorCode::RESOURCE_NOT_FOUND);
+
+        current.set(None).unwrap();
+        assert!(read(&uri, src).is_err());
+    }
+
+    #[test]
+    fn current_project_rejects_invalid_json() {
+        let current = CurrentProject::new();
+        current.set(Some("{}".into())).unwrap();
+        assert!(current.set(Some("not json".into())).is_err());
+        assert_eq!(current.get().as_deref(), Some("{}"));
     }
 }

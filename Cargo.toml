@@ -12,7 +12,7 @@ jouleon-ai = { workspace = true }
 jouleon-library = { workspace = true }
 serde_json = { workspace = true }
 rmcp = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time", "net"] }
+tokio = { workspace = true, features = ["rt", "time", "net", "sync"] }
 hyper = { workspace = true }
 hyper-util = { workspace = true }
 http-body-util = { workspace = true }

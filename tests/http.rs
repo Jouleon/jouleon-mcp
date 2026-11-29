@@ -288,3 +288,62 @@ async fn other_paths_are_not_found() {
     let r = exchange(addr, "POST", "/", &[], Some(initialize_request())).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
 }
+
+/// Reads one resource over HTTP and returns its text.
+async fn read_resource_text(s: &Session, id: i64, uri: &str) -> String {
+    let m = s.request(id, "resources/read", json!({ "uri": uri })).await;
+    m["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{m}"))
+        .to_string()
+}
+
+#[tokio::test]
+async fn background_server_serves_the_app_project_until_stopped() {
+    let project = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../jouleon-io/tests/data/v3_buck.jouleon"
+    ))
+    .unwrap();
+    let current = jouleon_mcp::CurrentProject::new();
+    let server = jouleon_mcp::JouleonServer::new().with_current_project(current.clone());
+    let handle = jouleon_mcp::spawn_http(server, "127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = handle.local_addr();
+    assert!(addr.ip().is_loopback());
+    assert_eq!(handle.url(), format!("http://{addr}/mcp"));
+    let s = Session::open(addr).await;
+
+    // No project open yet: not found (-32002).
+    let r = s
+        .post(
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/read",
+                      "params": { "uri": "jouleon://project/current" } }),
+        )
+        .await;
+    let m = r.message.unwrap_or_else(|| panic!("{}", r.body));
+    assert_eq!(m["error"]["code"], -32002, "{m}");
+
+    // The app hands over its project; the same session sees it, unchanged.
+    current.set(Some(project.clone())).unwrap();
+    let text = read_resource_text(&s, 3, "jouleon://project/current").await;
+    assert_eq!(text, project);
+    let list = s.request(4, "resources/list", json!({})).await;
+    assert!(
+        list.to_string()
+            .contains("jouleon://project/current/result"),
+        "{list}"
+    );
+
+    // The result resource is the evaluate_project tool result on that project.
+    let text = read_resource_text(&s, 5, "jouleon://project/current/result").await;
+    let expected = jouleon_ai::tools::call(
+        "evaluate_project",
+        &json!({ "project": serde_json::from_str::<Value>(&project).unwrap() }),
+    )
+    .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), expected);
+
+    // After stop the port is closed.
+    handle.stop();
+    assert!(TcpStream::connect(addr).await.is_err());
+}
