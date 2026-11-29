@@ -170,6 +170,50 @@ async fn tools_call_transient_simulate_matches_direct_call() {
 }
 
 #[tokio::test]
+async fn tools_call_magnetics_tools_match_direct_calls() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tools = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    for name in ["magnetics_losses", "field2d_rac_sweep", "field2d_field_map"] {
+        assert!(
+            tools.iter().any(|t| t["name"] == name),
+            "{name} missing in tools/list"
+        );
+    }
+    let args = json!({
+        "core": {
+            "steinmetz": { "k": 3.0, "alpha": 1.45, "beta": 2.6 },
+            "v_e": 5e-6,
+            "flux": { "kind": "triangle", "f": 2e5, "delta_b": 0.1, "duty": 0.25 }
+        },
+        "winding": {
+            "r_dc_20": 0.01, "conductor": "copper", "t_winding": 100.0,
+            "current": { "kind": "triangle", "i_dc": 10.0, "delta_i": 4.0, "duty": 0.25, "f": 2e5, "harmonics": 16 }
+        }
+    });
+    let expected = jouleon_ai::tools::call("magnetics_losses", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "magnetics_losses", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    let r = c
+        .request(
+            4,
+            "tools/call",
+            json!({ "name": "magnetics_losses", "arguments": {} }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], true, "{r}");
+}
+
+#[tokio::test]
 async fn tools_call_passes_result_through_unchanged() {
     let (mut c, _server, _) = initialized().await;
     let r = c
