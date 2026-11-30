@@ -194,7 +194,7 @@ async fn initialize_tools_list_and_call_over_http() {
     for (tool, spec) in tools.iter().zip(&specs) {
         assert_eq!(tool["name"], spec.name);
         assert_eq!(tool["description"], spec.description);
-        assert_eq!(tool["inputSchema"], spec.input_schema);
+        assert_eq!(tool["inputSchema"], spec.client_input_schema());
     }
 
     // tools/call buck_losses passes the shared tool result through unchanged.

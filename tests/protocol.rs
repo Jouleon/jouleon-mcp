@@ -120,7 +120,7 @@ async fn tools_list_is_the_shared_tool_list() {
     for (tool, spec) in tools.iter().zip(&specs) {
         assert_eq!(tool["name"], spec.name);
         assert_eq!(tool["description"], spec.description);
-        assert_eq!(tool["inputSchema"], spec.input_schema);
+        assert_eq!(tool["inputSchema"], spec.client_input_schema());
     }
 }
 
