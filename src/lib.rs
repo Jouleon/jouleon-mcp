@@ -132,8 +132,10 @@ impl JouleonServer {
 /// Converts one shared tool spec into the MCP tool description.
 ///
 /// Fails if the spec's input schema is not a JSON object (MCP requires an object schema).
+/// The schema is [`jouleon_ai::tools::ToolSpec::client_input_schema`] (no top-level
+/// combinators, which some MCP clients' model APIs reject).
 fn to_mcp_tool(spec: jouleon_ai::tools::ToolSpec) -> Result<Tool, ErrorData> {
-    match spec.input_schema {
+    match spec.client_input_schema() {
         Value::Object(schema) => Ok(Tool::new(spec.name, spec.description, Arc::new(schema))),
         _ => Err(ErrorData::internal_error(
             format!("input schema of tool {} is not a JSON object", spec.name),
@@ -284,7 +286,7 @@ mod tests {
             assert_eq!(tool.description.as_deref(), Some(spec.description));
             assert_eq!(
                 Value::Object((*tool.input_schema).clone()),
-                spec.input_schema
+                spec.client_input_schema()
             );
         }
     }
