@@ -176,7 +176,13 @@ async fn tools_call_magnetics_tools_match_direct_calls() {
     let tools = r["result"]["tools"]
         .as_array()
         .unwrap_or_else(|| panic!("{r}"));
-    for name in ["magnetics_losses", "field2d_rac_sweep", "field2d_field_map"] {
+    for name in [
+        "magnetics_losses",
+        "field2d_rac_sweep",
+        "field2d_field_map",
+        "field2d_thermal",
+        "field2d_transient",
+    ] {
         assert!(
             tools.iter().any(|t| t["name"] == name),
             "{name} missing in tools/list"
@@ -312,4 +318,34 @@ async fn ping_answers_and_server_ends_when_client_closes() {
         .expect("server did not stop after the client closed the stream")
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn tools_call_field2d_thermal_matches_direct_call() {
+    let (mut c, _server, _) = initialized().await;
+    let args = json!({
+        "template": "insulated_round_wire",
+        "geometry": { "r_wire": 1e-3, "r_insulation": 2e-3 },
+        "materials": { "lambda_wire": 400.0, "lambda_insulation": 0.2 },
+        "boundary": { "h": 10.0, "t_amb": 25.0 },
+        "q": 1e7, "fineness": 0.25, "points": [[0.0, 0.0]]
+    });
+    let expected = jouleon_ai::tools::call("field2d_thermal", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "field2d_thermal", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    let r = c
+        .request(
+            4,
+            "tools/call",
+            json!({ "name": "field2d_transient", "arguments": { "template": "custom" } }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], true, "{r}");
 }
