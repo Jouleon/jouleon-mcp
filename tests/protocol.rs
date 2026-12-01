@@ -389,6 +389,16 @@ async fn tools_call_v2_tools_match_direct_calls() {
             "schematic_simulate",
             json!({ "schematic": schematic, "t_stop": 2e-5, "dt_max": 1e-7, "sample_times": [2e-5] }),
         ),
+        (
+            "simulate_mission",
+            json!({ "foster": [{ "r_th": 0.5, "tau": 2.0 }], "h_max": 0.5,
+                    "profile": { "channels": ["p_w"], "time": [0.0, 5.0, 10.0],
+                                 "values": [[40.0], [0.0], [0.0]] } }),
+        ),
+        (
+            "rainflow",
+            json!({ "series": [-2.0, 1.0, -3.0, 5.0, -1.0, 3.0, -4.0, 4.0, -2.0] }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
