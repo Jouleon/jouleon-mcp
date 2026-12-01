@@ -18,6 +18,12 @@ The tools are the ones from `jouleon_ai::tools::specs()` (e.g. `list_components`
 `buck_losses`, `get_component`, `evaluate_project`); the server adds no tool logic of its own. All numbers are SI units
 (V, A, W, Hz, K/W), temperatures in °C, as stated in each tool description.
 
+Since 2.0 the list also holds `load_profile_simulate` (mode 4, drive cycles), `magnetics_design`
+(inductor designer: evaluate or propose turns and air gap), `optimize_design` (optimizer and
+grid sweep; the result is a proposal, no project file is changed), `schematic_to_netlist` and
+`schematic_simulate` (schematic editor files). The project tools take the project JSON as
+argument `project`; MCP has no open project.
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code

@@ -349,3 +349,75 @@ async fn tools_call_field2d_thermal_matches_direct_call() {
         .await;
     assert_eq!(r["result"]["isError"], true, "{r}");
 }
+
+/// A project of `examples/projects` as JSON.
+fn example(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/projects")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn tools_call_v2_tools_match_direct_calls() {
+    let (mut c, _server, _) = initialized().await;
+    let schematic: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../jouleon-io/tests/data/schematic_buck.jsch.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let cases = [
+        (
+            "load_profile_simulate",
+            json!({ "project": example("buck-drive-cycle.jouleon"), "max_points": 40,
+                    "load_profile": { "channels": ["load_current"], "time": [0.0, 10.0, 20.0],
+                                      "values": [[10.0], [25.0], [10.0]], "h_max": 0.5 } }),
+        ),
+        (
+            "magnetics_design",
+            json!({ "project": example("buck-inductor-design.jouleon") }),
+        ),
+        (
+            "optimize_design",
+            json!({ "project": example("buck-optimizer.jouleon"), "mode": "sweep", "points": 4 }),
+        ),
+        ("schematic_to_netlist", json!({ "schematic": schematic })),
+        (
+            "schematic_simulate",
+            json!({ "schematic": schematic, "t_stop": 2e-5, "dt_max": 1e-7, "sample_times": [2e-5] }),
+        ),
+    ];
+    for (k, (name, args)) in cases.into_iter().enumerate() {
+        let expected = jouleon_ai::tools::call(name, &args).unwrap();
+        let r = c
+            .request(
+                20 + k as i64,
+                "tools/call",
+                json!({ "name": name, "arguments": args }),
+            )
+            .await;
+        assert_eq!(r["result"]["isError"], false, "{name}: {r}");
+        assert_eq!(r["result"]["structuredContent"], expected, "{name}");
+    }
+    // Tool errors (no project) come back as MCP tool errors.
+    for (k, name) in [
+        "load_profile_simulate",
+        "optimize_design",
+        "magnetics_design",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = c
+            .request(
+                40 + k as i64,
+                "tools/call",
+                json!({ "name": name, "arguments": {} }),
+            )
+            .await;
+        assert_eq!(r["result"]["isError"], true, "{name}: {r}");
+    }
+}
