@@ -446,6 +446,8 @@ async fn tools_call_topology_tools_match_direct_calls() {
         "full_bridge_losses",
         "flyback_losses",
         "push_pull_losses",
+        "cllc_losses",
+        "bidirectional_cll_losses",
     ] {
         assert!(tools.iter().any(|t| t["name"] == name), "{name} missing");
     }
@@ -465,4 +467,40 @@ async fn tools_call_topology_tools_match_direct_calls() {
     assert_eq!(r["result"]["structuredContent"], expected, "{r}");
     // Reference value (tests/reference/topology/boost-ccm-sync): D = 1 - 12/48.
     assert!((expected["duty"].as_f64().unwrap() - 0.75).abs() < 1e-12);
+}
+
+/// V23-AI-03: `cllc_losses` is listed with its schema and a call returns the shared tool's
+/// result (case `topology/cllc-fha`: FHA power 2986.38 W of the template tank).
+#[tokio::test]
+async fn tools_call_cllc_losses_matches_the_direct_call() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tool = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"))
+        .iter()
+        .find(|t| t["name"] == "cllc_losses")
+        .unwrap_or_else(|| panic!("cllc_losses missing: {r}"))
+        .clone();
+    assert!(tool["inputSchema"]["properties"]["direction"]["enum"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("reverse")));
+    let fet = json!({ "r_ds_on_25": 0.05, "e_on_ref": 1.5e-5, "e_off_ref": 5e-6,
+                      "i_ref": 15.0, "v_ref": 400.0 });
+    let args = json!({ "v_in": 400.0, "v_out": 380.0, "n": 1.0, "l_r1": 3e-5, "c_r1": 3.75e-8,
+                       "l_r2": 3e-5, "c_r2": 3.75e-8, "l_m": 1.5e-4, "f_sw": 162e3,
+                       "primary_device": fet, "secondary_device": fet });
+    let expected = jouleon_ai::tools::call("cllc_losses", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "cllc_losses", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    let p = expected["p_out_w"].as_f64().unwrap();
+    assert!((p - 2986.3785076217).abs() < 1e-2, "{p}");
 }
