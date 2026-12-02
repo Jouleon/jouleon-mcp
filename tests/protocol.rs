@@ -431,3 +431,38 @@ async fn tools_call_v2_tools_match_direct_calls() {
         assert_eq!(r["result"]["isError"], true, "{name}: {r}");
     }
 }
+
+/// V23-AI-01: the topology loss tools are listed and a call returns the shared tool's result.
+#[tokio::test]
+async fn tools_call_topology_tools_match_direct_calls() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tools = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    for name in [
+        "boost_losses",
+        "dab_losses",
+        "full_bridge_losses",
+        "flyback_losses",
+        "push_pull_losses",
+    ] {
+        assert!(tools.iter().any(|t| t["name"] == name), "{name} missing");
+    }
+    let fet = json!({ "r_ds_on_25": 0.004, "e_on_ref": 6e-5, "e_off_ref": 4e-5,
+                      "i_ref": 50.0, "v_ref": 50.0 });
+    let args = json!({ "v_in": 12.0, "v_out": 48.0, "i_out": 5.0, "i_ripple": 4.0, "f_sw": 2e5,
+                       "high_side_device": fet, "low_side_device": fet });
+    let expected = jouleon_ai::tools::call("boost_losses", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "boost_losses", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    // Reference value (tests/reference/topology/boost-ccm-sync): D = 1 - 12/48.
+    assert!((expected["duty"].as_f64().unwrap() - 0.75).abs() < 1e-12);
+}
