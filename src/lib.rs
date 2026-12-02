@@ -194,8 +194,15 @@ impl ServerHandler for JouleonServer {
             ));
         }
         let args = Value::Object(request.arguments.unwrap_or_default());
+        // A tool call can compute for seconds (field tools, sweeps). It runs on tokio's
+        // blocking pool, so the server's single runtime thread keeps serving other requests
+        // and sessions meanwhile. A panic in the tool becomes an internal error.
+        let tool = name.to_string();
+        let outcome = tokio::task::spawn_blocking(move || jouleon_ai::tools::call(&tool, &args))
+            .await
+            .map_err(|e| ErrorData::internal_error(format!("tool {name} failed: {e}"), None))?;
         // Tool errors are results with isError, so the model can read and correct them.
-        let result = match jouleon_ai::tools::call(name, &args) {
+        let result = match outcome {
             // MCP requires `structuredContent` to be a JSON object; other results (e.g. the
             // array from `list_components`) go out as JSON text only.
             Ok(v) if v.is_object() => CallToolResult::structured(v),
