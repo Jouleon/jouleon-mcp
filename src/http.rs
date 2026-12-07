@@ -11,6 +11,13 @@
 //! address, and a request that carries an `Origin` header must come from a loopback origin or
 //! the bind address (any port). Anything else is rejected with `403 Forbidden` by `rmcp`.
 //! Requests without `Origin` (command line clients such as Claude Code) pass.
+//!
+//! Bearer token (since v2.7.0, #214): a server started with a token ([`serve_http_on_auth`],
+//! [`serve_http_auth`], [`spawn_http_auth`]) answers every request to `/mcp` that does not
+//! carry `Authorization: Bearer <token>` with `401 Unauthorized` (`WWW-Authenticate: Bearer`)
+//! before it reaches the MCP handler. Loopback binding alone does not stop other local
+//! processes or users; the token does. The desktop app and `jouleon mcp --http` always use one
+//! ([`generate_token`]); the functions without a token remain for tests and embedding.
 
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -78,6 +85,79 @@ fn config_for(bind: IpAddr) -> StreamableHttpServerConfig {
 
 type HttpResponse = Response<BoxBody<Bytes, Infallible>>;
 
+/// Number of random bytes of a [`generate_token`] token (256 bit).
+const TOKEN_BYTES: usize = 32;
+
+/// A new random bearer token: 32 bytes from the operating system's CSPRNG, as 64 lower-case
+/// hex characters.
+///
+/// # Errors
+///
+/// When the operating system's random source fails.
+pub fn generate_token() -> std::io::Result<String> {
+    let mut buf = [0u8; TOKEN_BYTES];
+    getrandom::fill(&mut buf).map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Checks a token chosen by the user: 16 to 256 visible ASCII characters without spaces
+/// (it travels in an HTTP header).
+///
+/// # Errors
+///
+/// A message saying what is wrong.
+pub fn validate_token(token: &str) -> Result<(), String> {
+    if !(16..=256).contains(&token.len()) {
+        return Err(format!(
+            "the MCP token must have 16 to 256 characters, got {}",
+            token.len()
+        ));
+    }
+    if !token.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("the MCP token may only contain visible ASCII characters".into());
+    }
+    Ok(())
+}
+
+/// Compares two byte strings in time that depends only on their lengths, so the reply time
+/// does not tell how many leading characters of a guessed token were right.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// `true` when `req` carries `Authorization: Bearer <token>` (scheme case-insensitive).
+fn authorized<B>(req: &Request<B>, token: &str) -> bool {
+    let Some(value) = req
+        .headers()
+        .get(hyper::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let mut parts = value.trim().splitn(2, ' ');
+    let scheme = parts.next().unwrap_or("");
+    let given = parts.next().unwrap_or("").trim();
+    scheme.eq_ignore_ascii_case("bearer") && constant_time_eq(given.as_bytes(), token.as_bytes())
+}
+
+fn unauthorized() -> HttpResponse {
+    let mut r = Response::new(
+        Full::new(Bytes::from_static(
+            b"Unauthorized: send the Jouleon MCP token as \"Authorization: Bearer <token>\"",
+        ))
+        .boxed(),
+    );
+    *r.status_mut() = StatusCode::UNAUTHORIZED;
+    r.headers_mut().insert(
+        hyper::header::WWW_AUTHENTICATE,
+        hyper::header::HeaderValue::from_static("Bearer realm=\"jouleon\""),
+    );
+    r
+}
+
 fn not_found() -> HttpResponse {
     let mut r = Response::new(
         Full::new(Bytes::from_static(b"Not Found: the MCP endpoint is /mcp")).boxed(),
@@ -101,6 +181,17 @@ pub async fn serve_http_on_with(
     server: JouleonServer,
     listener: TcpListener,
 ) -> std::io::Result<()> {
+    serve_http_on_auth(server, listener, None).await
+}
+
+/// Like [`serve_http_on_with`]; with `token`, every request must carry
+/// `Authorization: Bearer <token>` (otherwise `401 Unauthorized`).
+pub async fn serve_http_on_auth(
+    server: JouleonServer,
+    listener: TcpListener,
+    token: Option<String>,
+) -> std::io::Result<()> {
+    let token: Option<Arc<str>> = token.map(Arc::from);
     let bind = listener.local_addr()?.ip();
     let service = StreamableHttpService::new(
         move || Ok(server.clone()),
@@ -110,12 +201,19 @@ pub async fn serve_http_on_with(
     loop {
         let (stream, _peer) = listener.accept().await?;
         let service = service.clone();
+        let token = token.clone();
         tokio::spawn(async move {
             let handler = hyper::service::service_fn(move |req: Request<Incoming>| {
                 let mut service = service.clone();
+                let token = token.clone();
                 async move {
                     if req.uri().path() != MCP_PATH {
                         return Ok::<_, Infallible>(not_found());
+                    }
+                    if let Some(t) = &token {
+                        if !authorized(&req, t) {
+                            return Ok(unauthorized());
+                        }
                     }
                     tower_service::Service::call(&mut service, req).await
                 }
@@ -131,7 +229,7 @@ pub async fn serve_http_on_with(
 /// Runs the MCP server over Streamable HTTP on `addr` until the process ends. Entry point of
 /// `jouleon mcp --http`.
 ///
-/// Binds `addr` (use `127.0.0.1` unless remote access is wanted; the server has no
+/// Binds `addr` (use `127.0.0.1` unless remote access is wanted; without a token the server has no
 /// authentication), prints the endpoint URL to stderr and serves on a single-threaded tokio
 /// runtime. Returns an error if the address cannot be bound.
 pub fn serve_http(addr: SocketAddr) -> std::io::Result<()> {
@@ -140,6 +238,16 @@ pub fn serve_http(addr: SocketAddr) -> std::io::Result<()> {
 
 /// Like [`serve_http`], with the given server (e.g. one with a project directory).
 pub fn serve_http_with(server: JouleonServer, addr: SocketAddr) -> std::io::Result<()> {
+    serve_http_auth(server, addr, None)
+}
+
+/// Like [`serve_http_with`]; with `token`, every request must carry
+/// `Authorization: Bearer <token>`. Entry point of `jouleon mcp --http`.
+pub fn serve_http_auth(
+    server: JouleonServer,
+    addr: SocketAddr,
+    token: Option<String>,
+) -> std::io::Result<()> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -147,7 +255,7 @@ pub fn serve_http_with(server: JouleonServer, addr: SocketAddr) -> std::io::Resu
             let listener = TcpListener::bind(addr).await?;
             let local = listener.local_addr()?;
             eprintln!("jouleon MCP server listening on http://{local}{MCP_PATH}");
-            serve_http_on_with(server, listener).await
+            serve_http_on_auth(server, listener, token).await
         })
 }
 
@@ -200,8 +308,18 @@ impl Drop for HttpServer {
 ///
 /// The address is bound before this function returns, so a port in use is reported here and
 /// port 0 gives a free port (see [`HttpServer::local_addr`]). Prints nothing. Use a loopback
-/// address: the server has no authentication.
+/// address: without a token ([`spawn_http_auth`]) the server has no authentication.
 pub fn spawn_http(server: JouleonServer, addr: SocketAddr) -> std::io::Result<HttpServer> {
+    spawn_http_auth(server, addr, None)
+}
+
+/// Like [`spawn_http`]; with `token`, every request must carry
+/// `Authorization: Bearer <token>`. Used by the desktop app.
+pub fn spawn_http_auth(
+    server: JouleonServer,
+    addr: SocketAddr,
+    token: Option<String>,
+) -> std::io::Result<HttpServer> {
     let std_listener = std::net::TcpListener::bind(addr)?;
     std_listener.set_nonblocking(true)?;
     let local = std_listener.local_addr()?;
@@ -217,7 +335,7 @@ pub fn spawn_http(server: JouleonServer, addr: SocketAddr) -> std::io::Result<Ht
                     Ok(l) => l,
                     Err(_) => return,
                 };
-                tokio::spawn(serve_http_on_with(server, listener));
+                tokio::spawn(serve_http_on_auth(server, listener, token));
                 // Runs until stop() sends or the HttpServer is dropped (sender dropped).
                 let _ = rx.await;
             });
@@ -254,6 +372,38 @@ mod tests {
         assert!(c
             .allowed_origins
             .contains(&"http://[fd00::1]:*".to_string()));
+    }
+
+    #[test]
+    fn generated_tokens_are_random_hex() {
+        let a = generate_token().unwrap();
+        let b = generate_token().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.bytes().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+        validate_token(&a).unwrap();
+    }
+
+    #[test]
+    fn token_rules_and_header_check() {
+        assert!(validate_token("short").is_err());
+        assert!(validate_token("with space inside 1234").is_err());
+        assert!(validate_token(&"x".repeat(257)).is_err());
+        let token = "0123456789abcdef";
+        let req = |v: &str| {
+            Request::builder()
+                .header(hyper::header::AUTHORIZATION, v)
+                .body(())
+                .unwrap()
+        };
+        assert!(authorized(&req("Bearer 0123456789abcdef"), token));
+        assert!(authorized(&req("bearer  0123456789abcdef "), token));
+        assert!(!authorized(&req("Bearer 0123456789abcdeF"), token));
+        assert!(!authorized(&req("Bearer 0123456789abcde"), token));
+        assert!(!authorized(&req("Basic 0123456789abcdef"), token));
+        assert!(!authorized(&Request::new(()), token));
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
     }
 
     #[test]

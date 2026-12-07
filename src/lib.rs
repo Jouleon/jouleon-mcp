@@ -29,7 +29,8 @@ pub mod http;
 pub mod prompts;
 pub mod resources;
 pub use http::{
-    serve_http, serve_http_on, serve_http_on_with, serve_http_with, spawn_http, HttpServer,
+    generate_token, serve_http, serve_http_auth, serve_http_on, serve_http_on_auth,
+    serve_http_on_with, serve_http_with, spawn_http, spawn_http_auth, validate_token, HttpServer,
 };
 pub use resources::{CurrentProject, ProjectDir, ProjectSources};
 

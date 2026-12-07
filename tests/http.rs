@@ -347,3 +347,51 @@ async fn background_server_serves_the_app_project_until_stopped() {
     handle.stop();
     assert!(TcpStream::connect(addr).await.is_err());
 }
+
+/// Sends one POST to `/mcp` of `addr` with an optional `Authorization` header and returns the
+/// status.
+async fn post_status(addr: SocketAddr, authorization: Option<&str>) -> StatusCode {
+    let stream = TcpStream::connect(addr).await.unwrap();
+    let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": { "protocolVersion": CLIENT_PROTOCOL, "capabilities": {},
+                    "clientInfo": { "name": "test", "version": "0" } } });
+    let mut req = Request::post("/mcp")
+        .header("host", addr.to_string())
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream");
+    if let Some(a) = authorization {
+        req = req.header("authorization", a);
+    }
+    let req = req.body(Full::new(Bytes::from(body.to_string()))).unwrap();
+    let resp = tokio::time::timeout(TIMEOUT, sender.send_request(req))
+        .await
+        .unwrap()
+        .unwrap();
+    resp.status()
+}
+
+#[tokio::test]
+async fn token_protected_server_refuses_requests_without_the_token() {
+    let token = jouleon_mcp::generate_token().unwrap();
+    let handle = jouleon_mcp::spawn_http_auth(
+        jouleon_mcp::JouleonServer::new(),
+        "127.0.0.1:0".parse().unwrap(),
+        Some(token.clone()),
+    )
+    .unwrap();
+    let addr = handle.local_addr();
+    assert_eq!(post_status(addr, None).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        post_status(addr, Some("Bearer wrong-token-0123456789")).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        post_status(addr, Some(&format!("Bearer {token}"))).await,
+        StatusCode::OK
+    );
+    handle.stop();
+}
