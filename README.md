@@ -77,8 +77,10 @@ or in `.mcp.json` / `claude_desktop_config.json`:
 Start the server once (it keeps running and can serve several clients), then register the URL:
 
 ```bash
+export JOULEON_MCP_TOKEN=$(openssl rand -hex 32)   # or let the server print a new one
 jouleon mcp --http
-claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
+claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp \
+  --header "Authorization: Bearer $JOULEON_MCP_TOKEN"
 ```
 
 ## HTTP transport and security
@@ -86,9 +88,15 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
 - Endpoint: `POST`/`GET`/`DELETE` on `/mcp` (MCP Streamable HTTP, sessions via
   `Mcp-Session-Id`); every other path answers `404`. The startup line on stderr names the URL;
   `--port 0` picks a free port.
-- Binds `127.0.0.1` by default. The server has **no authentication**: `--bind` with a
-  non-loopback address (e.g. `0.0.0.0`) exposes every tool to the network and prints a warning
-  to stderr.
+- Bearer token (since v2.7.0): every request must carry `Authorization: Bearer <token>`,
+  otherwise `401 Unauthorized`. The token comes from `--token`, the environment variable
+  `JOULEON_MCP_TOKEN`, or is generated at start (32 random bytes, 64 hex characters) and
+  printed to stderr. Loopback binding alone does not stop other local processes or users on
+  the same machine; the token does. `--no-token` switches it off and is only accepted with a
+  loopback `--bind`.
+- Binds `127.0.0.1` by default. `--bind` with a non-loopback address (e.g. `0.0.0.0`) exposes
+  the server to the network behind the token, over plain HTTP (the token is not encrypted on
+  the wire), and prints a warning to stderr.
 - DNS rebinding protection (required by the MCP transport specification for local servers):
   the `Host` header must be `localhost`, `127.0.0.1`, `::1` or the bind address, and an
   `Origin` header, if present, must be a loopback origin (`http(s)://localhost`, `127.0.0.1`,
@@ -100,17 +108,18 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
 ### From the desktop app
 
 The Jouleon app can host the same HTTP server: *Einstellungen → MCP-Server aktivieren* (off by
-default; port field, default 8765, 0 picks a free port). The app shows the URL and the command
-to paste into Claude Code:
+default; port field, default 8765, 0 picks a free port). The app shows the URL, its bearer
+token and the command to paste into Claude Code:
 
 ```bash
-claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp
+claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
-The app binds `127.0.0.1` only. The project open in the editor is the read-only resource
+The app binds `127.0.0.1` only and requires the token (created at the first start, kept across
+app starts in `mcp_server.json`, replaced with *Neues Token*). The project open in the editor is the read-only resource
 `jouleon://project/current`; every edit in the app is visible to the next `resources/read`.
 Agents cannot change the project. In code: `JouleonServer::with_current_project` with a
-`CurrentProject` handle, and `spawn_http` runs the server on its own thread until
+`CurrentProject` handle, and `spawn_http_auth` runs the server on its own thread until
 `HttpServer::stop` (used by `jouleon-ffi`: `mcp_start`, `mcp_stop`, `mcp_set_current_project`).
 
 Ready-made Claude Code workspace with `.mcp.json` (stdio and HTTP), example projects and three

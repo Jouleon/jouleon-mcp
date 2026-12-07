@@ -18,6 +18,9 @@ hyper-util = { workspace = true }
 http-body-util = { workspace = true }
 bytes = { workspace = true }
 tower-service = { workspace = true }
+# Bearer token of the HTTP transport from the OS CSPRNG (#214). MIT OR Apache-2.0, pure Rust;
+# already in the dependency tree (rmcp -> rand).
+getrandom = "0.3"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros", "io-util", "time", "net"] }
