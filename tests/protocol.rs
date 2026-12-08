@@ -399,6 +399,11 @@ async fn tools_call_v2_tools_match_direct_calls() {
             "rainflow",
             json!({ "series": [-2.0, 1.0, -3.0, 5.0, -1.0, 3.0, -4.0, 4.0, -2.0] }),
         ),
+        (
+            "lifetime_estimate",
+            json!({ "model": { "model": "lesit" }, "series": [40.0, 100.0, 40.0], "duration_s": 10.0 }),
+        ),
+        ("transformer_design", json!({ "example": true })),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
