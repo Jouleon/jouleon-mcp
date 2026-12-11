@@ -404,6 +404,12 @@ async fn tools_call_v2_tools_match_direct_calls() {
             json!({ "model": { "model": "lesit" }, "series": [40.0, 100.0, 40.0], "duration_s": 10.0 }),
         ),
         ("transformer_design", json!({ "example": true })),
+        (
+            "measurement_chain",
+            json!({ "signal": { "h": 1e-5, "x": [0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5, 0.0] },
+                    "sensor": { "sensitivity": 0.1, "f_bw": 1e4 },
+                    "converter": { "f_data": 2e4, "sinc_order": 1, "v_min": -1.0, "v_max": 1.0, "bits": 12 } }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
