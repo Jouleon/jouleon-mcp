@@ -24,6 +24,13 @@ grid sweep; the result is a proposal, no project file is changed), `schematic_to
 `schematic_simulate` (schematic editor files). The project tools take the project JSON as
 argument `project`; MCP has no open project.
 
+Since 2.13.0 `optimize_design` takes the optional inputs `surrogate` (boolean, default
+`false`), `surrogate_model` (`"rbf"`, default, or `"mlp"`) and `max_rounds` (1 to 20, default
+5): a surrogate model proposes where the kernel (a project run) evaluates, for 1 to 6
+parameters. Every number of the result is a kernel run except the `estimate` objects of the
+checked points (`surrogate.checked`), which are the surrogate's predictions before the run.
+Inputs and result: [docs/surrogate.md](../../docs/surrogate.md#interfaces).
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code

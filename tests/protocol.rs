@@ -509,3 +509,53 @@ async fn tools_call_cllc_losses_matches_the_direct_call() {
     let p = expected["p_out_w"].as_f64().unwrap();
     assert!((p - 2986.3785076217).abs() < 1e-2, "{p}");
 }
+
+/// v2.13.0: `optimize_design` lists the surrogate inputs, and a call with `surrogate: true`
+/// returns the shared tool's result (kernel proposal plus the surrogate section with the
+/// checked points and their estimates); an invalid surrogate input is a tool error.
+#[tokio::test]
+async fn tools_call_optimize_design_with_the_surrogate_matches_the_direct_call() {
+    let (mut c, _server, _) = initialized().await;
+    let r = c.request(2, "tools/list", json!({})).await;
+    let tool = r["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"))
+        .iter()
+        .find(|t| t["name"] == "optimize_design")
+        .unwrap_or_else(|| panic!("optimize_design missing: {r}"))
+        .clone();
+    let props = &tool["inputSchema"]["properties"];
+    assert_eq!(props["surrogate"]["type"], "boolean", "{tool}");
+    assert_eq!(
+        props["surrogate_model"]["enum"],
+        json!(["rbf", "mlp"]),
+        "{tool}"
+    );
+    assert_eq!(props["max_rounds"]["type"], "integer", "{tool}");
+    let args = json!({ "project": example("buck-optimizer.jouleon"), "surrogate": true,
+                       "surrogate_model": "rbf", "max_rounds": 3 });
+    let expected = jouleon_ai::tools::call("optimize_design", &args).unwrap();
+    let r = c
+        .request(
+            3,
+            "tools/call",
+            json!({ "name": "optimize_design", "arguments": args }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"], expected, "{r}");
+    let s = &expected["surrogate"];
+    assert_eq!(s["model"], "rbf");
+    assert_eq!(s["max_rounds"], 3);
+    assert!(!s["checked"].as_array().unwrap().is_empty(), "{s}");
+    let r = c
+        .request(
+            4,
+            "tools/call",
+            json!({ "name": "optimize_design",
+                    "arguments": { "project": example("buck-optimizer.jouleon"),
+                                   "surrogate": true, "surrogate_model": "kriging" } }),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], true, "{r}");
+}
