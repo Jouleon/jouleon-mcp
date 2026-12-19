@@ -302,7 +302,7 @@ async fn read_resource_text(s: &Session, id: i64, uri: &str) -> String {
 async fn background_server_serves_the_app_project_until_stopped() {
     let project = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../jouleon-io/tests/data/v3_buck.jouleon"
+        "/tests/shared/jouleon-io/data/v3_buck.jouleon"
     ))
     .unwrap();
     let current = jouleon_mcp::CurrentProject::new();
