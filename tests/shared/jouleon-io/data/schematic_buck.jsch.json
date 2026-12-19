@@ -1,0 +1,256 @@
+{
+  "format_version": 1,
+  "title": "Synchronous buck 48 V -> 12 V, 10 A (hand-drawn, = circuit::templates buck)",
+  "symbols": [
+    {
+      "name": "V_in",
+      "kind": "voltage_source",
+      "params": {
+        "waveform": {
+          "Dc": {
+            "value": 48.0
+          }
+        }
+      },
+      "position": {
+        "x": 0,
+        "y": 4
+      },
+      "rotation": 0,
+      "mirror": false
+    },
+    {
+      "name": "HS",
+      "kind": "mosfet",
+      "params": {
+        "r_on": 0.01,
+        "r_off": 1000000000.0,
+        "gate": {
+          "f_sw": 100000.0,
+          "duty": 0.25,
+          "phase": 0.0,
+          "t_dead": 0.0,
+          "complementary": false
+        }
+      },
+      "position": {
+        "x": 4,
+        "y": 0
+      },
+      "rotation": 270,
+      "mirror": false
+    },
+    {
+      "name": "LS",
+      "kind": "mosfet",
+      "params": {
+        "r_on": 0.01,
+        "r_off": 1000000000.0,
+        "gate": {
+          "f_sw": 100000.0,
+          "duty": 0.25,
+          "phase": 0.0,
+          "t_dead": 0.0,
+          "complementary": true
+        }
+      },
+      "position": {
+        "x": 8,
+        "y": 4
+      },
+      "rotation": 0,
+      "mirror": false
+    },
+    {
+      "name": "L",
+      "kind": "inductor",
+      "params": {
+        "l": 2.2e-05,
+        "i0": 7.954545454545454
+      },
+      "position": {
+        "x": 12,
+        "y": 0
+      },
+      "rotation": 270,
+      "mirror": false
+    },
+    {
+      "name": "C",
+      "kind": "capacitor",
+      "params": {
+        "c": 0.0001,
+        "v0": 12.0
+      },
+      "position": {
+        "x": 16,
+        "y": 4
+      },
+      "rotation": 0,
+      "mirror": false
+    },
+    {
+      "name": "I_load",
+      "kind": "current_source",
+      "params": {
+        "waveform": {
+          "Dc": {
+            "value": 10.0
+          }
+        }
+      },
+      "position": {
+        "x": 20,
+        "y": 4
+      },
+      "rotation": 0,
+      "mirror": false
+    },
+    {
+      "kind": "ground",
+      "position": {
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "kind": "ground",
+      "position": {
+        "x": 8,
+        "y": 6
+      }
+    },
+    {
+      "kind": "ground",
+      "position": {
+        "x": 16,
+        "y": 6
+      }
+    },
+    {
+      "kind": "ground",
+      "position": {
+        "x": 20,
+        "y": 6
+      }
+    },
+    {
+      "kind": "net_label",
+      "params": {
+        "net": "in"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "kind": "net_label",
+      "params": {
+        "net": "sw"
+      },
+      "position": {
+        "x": 8,
+        "y": 0
+      }
+    },
+    {
+      "kind": "net_label",
+      "params": {
+        "net": "out"
+      },
+      "position": {
+        "x": 18,
+        "y": 0
+      }
+    },
+    {
+      "name": "v_out",
+      "kind": "probe",
+      "position": {
+        "x": 16,
+        "y": 0
+      }
+    }
+  ],
+  "wires": [
+    {
+      "points": [
+        {
+          "x": 0,
+          "y": 2
+        },
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 2,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 6,
+          "y": 0
+        },
+        {
+          "x": 10,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 0
+        },
+        {
+          "x": 8,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 0
+        },
+        {
+          "x": 20,
+          "y": 0
+        },
+        {
+          "x": 20,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 16,
+          "y": 0
+        },
+        {
+          "x": 16,
+          "y": 2
+        }
+      ]
+    }
+  ],
+  "junctions": [
+    {
+      "x": 8,
+      "y": 0
+    },
+    {
+      "x": 16,
+      "y": 0
+    }
+  ]
+}

@@ -353,7 +353,7 @@ async fn tools_call_field2d_thermal_matches_direct_call() {
 /// A project of `examples/projects` as JSON.
 fn example(name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/projects")
+        .join("tests/shared/examples/projects")
         .join(name);
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
@@ -364,7 +364,7 @@ async fn tools_call_v2_tools_match_direct_calls() {
     let schematic: Value = serde_json::from_str(
         &std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../jouleon-io/tests/data/schematic_buck.jsch.json"),
+                .join("tests/shared/jouleon-io/data/schematic_buck.jsch.json"),
         )
         .unwrap(),
     )

@@ -117,7 +117,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../jouleon-io/tests/data/v3_buck.jouleon")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/shared/jouleon-io/data/v3_buck.jouleon")
 }
 
 /// Temp layout: `<base>/projects/buck.jouleon` (fixture copy), `<base>/projects/notes.txt`
