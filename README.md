@@ -29,13 +29,15 @@ Since 2.13.0 `optimize_design` takes the optional inputs `surrogate` (boolean, d
 5): a surrogate model proposes where the kernel (a project run) evaluates, for 1 to 6
 parameters. Every number of the result is a kernel run except the `estimate` objects of the
 checked points (`surrogate.checked`), which are the surrogate's predictions before the run.
-Inputs and result: [docs/surrogate.md](../../docs/surrogate.md#interfaces).
+Inputs and result: [docs/surrogate.md](https://github.com/jouleon/jouleon/blob/main/docs/surrogate.md#interfaces).
 
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code
 
-Build or install the binary once, then register it:
+The server binary is the `jouleon` CLI of the umbrella repo
+[jouleon/jouleon](https://github.com/jouleon/jouleon). In a checkout of it, build or install the
+binary once, then register it:
 
 ```bash
 # Option A: install `jouleon` into ~/.cargo/bin
@@ -130,7 +132,7 @@ Agents cannot change the project. In code: `JouleonServer::with_current_project`
 `HttpServer::stop` (used by `jouleon-ffi`: `mcp_start`, `mcp_stop`, `mcp_set_current_project`).
 
 Ready-made Claude Code workspace with `.mcp.json` (stdio and HTTP), example projects and three
-walkthroughs: [examples/claude-code](../../examples/claude-code/README.md).
+walkthroughs: [examples/claude-code](https://github.com/jouleon/jouleon/blob/main/examples/claude-code/README.md).
 
 ## Connect Claude Desktop or other clients
 
@@ -210,11 +212,37 @@ arguments are `-32602`.
   (initialize, tools/list, tools/call, foreign `Origin`/`Host` rejected with 403, 404 on other
   paths); `spawn_http` with a `CurrentProject`: `jouleon://project/current` and its result
   follow the handle, the port closes on stop.
-- `crates/jouleon-ffi/tests/mcp_host.rs`: the app's bridge functions (`mcp_start`,
+- `crates/jouleon-ffi/tests/mcp_host.rs` (umbrella repo jouleon/jouleon): the app's bridge functions (`mcp_start`,
   `mcp_set_current_project`, `mcp_stop`) with a std-socket HTTP client.
-- `crates/jouleon-cli/tests/mcp_stdio.rs`: runs `jouleon mcp` as a child process over stdio.
-- `crates/jouleon-cli/tests/mcp_http.rs`: runs `jouleon mcp --http --port 0` as a child process
+- `crates/jouleon-cli/tests/mcp_stdio.rs` (umbrella repo): runs `jouleon mcp` as a child process over stdio.
+- `crates/jouleon-cli/tests/mcp_http.rs` (umbrella repo): runs `jouleon mcp --http --port 0` as a child process
   (handshake and tool list over HTTP, warning on a non-loopback bind, project resource with
   `--project-dir`).
-- `crates/jouleon-cli/tests/mcp_project_dir.rs`: `jouleon mcp --project-dir` over stdio
+- `crates/jouleon-cli/tests/mcp_project_dir.rs` (umbrella repo): `jouleon mcp --project-dir` over stdio
   (project resource list and result, traversal rejected, exit code 2 for a missing directory).
+
+## Use
+
+Jouleon's building blocks are obtained as Git dependencies on the tags of their public
+repositories (crates.io follows later):
+
+```toml
+[dependencies]
+jouleon-mcp = { git = "https://github.com/jouleon/jouleon-mcp", tag = "v3.0.0", version = "3.0.0" }
+```
+
+Versions follow SemVer; [CHANGELOG.md](CHANGELOG.md) lists the changes, and release-plz sets the
+tags. Which crate versions make up a Jouleon release is recorded in the umbrella repo
+[jouleon/jouleon](https://github.com/jouleon/jouleon) (`docs/releases/`).
+
+## Development
+
+`scripts/check.sh` runs the same checks as CI. Rules for contributors and coding agents:
+[AGENTS.md](AGENTS.md) and the repository-wide
+[AGENTS.md](https://github.com/jouleon/jouleon/blob/main/AGENTS.md) of the umbrella repo. To work
+across several Jouleon repos at once, use `scripts/workspace.sh` there.
+
+## Licence
+
+AGPL-3.0-or-later, with a commercial licence available; see
+[LICENSING.md](LICENSING.md).

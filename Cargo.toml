@@ -1,30 +1,83 @@
 [package]
 name = "jouleon-mcp"
 description = "Jouleon MCP server (Model Context Protocol)"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-rust-version.workspace = true
+version = "3.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/jouleon/jouleon-mcp"
+homepage = "https://github.com/jouleon/jouleon"
+rust-version = "1.95"
 readme = "README.md"
 keywords = ["mcp", "model-context-protocol", "power-electronics", "simulation", "ai"]
 categories = ["science", "simulation"]
 
 [dependencies]
-jouleon-ai = { workspace = true }
-jouleon-library = { workspace = true }
-serde_json = { workspace = true }
-rmcp = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time", "net", "sync"] }
-hyper = { workspace = true }
-hyper-util = { workspace = true }
-http-body-util = { workspace = true }
-bytes = { workspace = true }
-tower-service = { workspace = true }
+# Git tags of the public repos (stage A of the multi-repo plan); the `version` makes the switch
+# to crates.io (stage B) a one-line change. Local work across repos: `[patch]` written by
+# `scripts/workspace.sh` in the umbrella repo jouleon/jouleon.
+jouleon-ai = { git = "https://github.com/jouleon/jouleon-ai", tag = "v3.0.0", version = "3.0.0" }
+jouleon-library = { git = "https://github.com/jouleon/jouleon-library", tag = "v3.0.0", version = "3.0.0" }
+serde_json = "1"
+# MCP server SDK. Apache-2.0. Needs rustc >= 1.88, see P3-MCP-01.
+rmcp = { version = "3.12", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+# Async runtime for the MCP server only; jouleon-core stays synchronous. MIT.
+tokio = { version = "1", default-features = false, features = ["rt", "time", "net", "sync"] }
+# HTTP/1.1 server for the MCP Streamable HTTP transport (P3-MCP-02). MIT.
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tower-service = "0.3"
 # Bearer token of the HTTP transport from the OS CSPRNG (#214). MIT OR Apache-2.0, pure Rust;
 # already in the dependency tree (rmcp -> rand).
 getrandom = "0.3"
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros", "io-util", "time", "net"] }
-hyper = { workspace = true, features = ["client"] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-util", "time", "net"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+
+# The MLP training of jouleon-surrogate runs inside burn and its matrix kernels (gemm, pulp);
+# unoptimised it is about 20x slower (measured: 15 s instead of 1 s for 1000 Adam steps on 300
+# points), which made the debug test suite take minutes. Optimise these crates and
+# jouleon-surrogate also in dev builds; the rest of the debug build is unchanged. gemm-f16 also
+# needs it for aarch64 (Android): unoptimised, its fp16 inline assembly fails to assemble
+# ("instruction requires: fullfp16") in a debug `cargo build --target aarch64-linux-android`.
+# Dependencies without debug info in dev and test builds (v2.13.0): with burn and gemm linked into
+# every test binary, a jouleon-io test binary was 304 MB
+# (78 MB without dependency debug info) and the CI runner's disk ran full (linker bus error).
+# Jouleon's own crates keep full debug info.
+[profile.dev.package."*"]
+debug = false
+
+[profile.dev.package.jouleon-surrogate]
+opt-level = 3
+[profile.dev.package.burn-flex]
+opt-level = 3
+[profile.dev.package.burn-autodiff]
+opt-level = 3
+[profile.dev.package.burn-backend]
+opt-level = 3
+[profile.dev.package.burn-tensor]
+opt-level = 3
+[profile.dev.package.burn-dispatch]
+opt-level = 3
+[profile.dev.package.burn-std]
+opt-level = 3
+[profile.dev.package.burn-ir]
+opt-level = 3
+[profile.dev.package.gemm]
+opt-level = 3
+[profile.dev.package.gemm-common]
+opt-level = 3
+[profile.dev.package.gemm-f32]
+opt-level = 3
+[profile.dev.package.pulp]
+opt-level = 3
+[profile.dev.package.half]
+opt-level = 3
+[profile.dev.package.num-traits]
+opt-level = 3
+[profile.dev.package.bytemuck]
+opt-level = 3
+[profile.dev.package.gemm-f16]
+opt-level = 3
