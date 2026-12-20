@@ -20,7 +20,7 @@
 //! The async runtime (tokio, current-thread) lives only in this crate; `jouleon-core` stays
 //! synchronous and free of threads.
 //!
-//! Connecting a client is described in `crates/jouleon-mcp/README.md`.
+//! Connecting a client is described in the README of this crate.
 
 use std::path::Path;
 use std::sync::Arc;
