@@ -4,6 +4,17 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-20
+
+### Added
+
+- Tool `workspace_changes_since_tag` of `jouleon-ai` 3.1.0 (Git support G6, jouleon/jouleon#357):
+  what changed in a Jouleon Git workspace since a released version. Read only.
+
+### Changed
+
+- Pins `jouleon-ai` and `jouleon-library` 3.1.0.
+
 ## [3.0.0] - 2026-12-20
 
 ### Changed
