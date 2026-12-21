@@ -4,6 +4,14 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2] - 2026-12-21
+
+### Changed
+
+- Pin jouleon-ai 3.2.0: the server offers the new tools `lc_from_parameters` (inductance or
+  capacitance from physical parameters) and `converter_filter_design` (filter L and C_out for
+  ripple targets). No code change; `tests/protocol.rs` calls both through MCP.
+
 ## [3.1.1] - 2026-12-20
 
 ### Changed
