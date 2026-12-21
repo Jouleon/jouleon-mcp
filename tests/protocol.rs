@@ -410,6 +410,15 @@ async fn tools_call_v2_tools_match_direct_calls() {
                     "sensor": { "sensitivity": 0.1, "f_bw": 1e4 },
                     "converter": { "f_data": 2e4, "sinc_order": 1, "v_min": -1.0, "v_max": 1.0, "bits": 12 } }),
         ),
+        (
+            "lc_from_parameters",
+            json!({ "model": "inductance_factor", "a_l": 1e-7, "turns": 20 }),
+        ),
+        (
+            "converter_filter_design",
+            json!({ "topology": "buck", "v_in": 48.0, "v_out": 12.0, "i_out": 20.0, "f_sw": 2e5,
+                    "i_ripple": 4.0, "delta_v": 0.05 }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
