@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.4] - 2026-12-22
+
+### Changed
+
+- Pin jouleon-ai 3.3.0. The tools stay the same: its new app actions are only for the assistant in
+  the app.
+
 ## [3.1.3] - 2026-12-22
 
 ### Changed
