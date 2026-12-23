@@ -2625,8 +2625,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-ai"
-version = "3.3.0"
-source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.3.0#850fe569a6a9394837ace0a2bf452cd06efd40d8"
+version = "3.4.0"
+source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.4.0#8c60a2f9b40ddb9d96d3168b5d755ae6d23805d7"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2659,8 +2659,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-io"
-version = "3.2.0"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.0#66a11eab16db096ac474c16e3df8b6d6b93b40be"
+version = "3.2.1"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.1#ca6889f1456e1ced9e0c654efc96593cae03285c"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2683,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.1.4"
+version = "3.1.5"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -2700,8 +2700,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-surrogate"
-version = "3.2.0"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.0#66a11eab16db096ac474c16e3df8b6d6b93b40be"
+version = "3.2.1"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.1#ca6889f1456e1ced9e0c654efc96593cae03285c"
 dependencies = [
  "burn",
  "jouleon-core",
@@ -2710,8 +2710,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-vcs"
-version = "3.0.3"
-source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.3#8e18a4bdea75699235f3197d8ba312efbaf3acd6"
+version = "3.0.4"
+source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.4#47963052052d307c2373df48c11600f1646c06d7"
 dependencies = [
  "gix",
  "gix-pack",
