@@ -419,6 +419,11 @@ async fn tools_call_v2_tools_match_direct_calls() {
             json!({ "topology": "buck", "v_in": 48.0, "v_out": 12.0, "i_out": 20.0, "f_sw": 2e5,
                     "i_ripple": 4.0, "delta_v": 0.05 }),
         ),
+        (
+            "controller_design",
+            json!({ "topology": "buck", "v_in": 48.0, "v_out": 12.0, "i_out": 20.0, "l": 4.7e-6,
+                    "c_out": 2e-4, "f_sw": 2e5 }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
