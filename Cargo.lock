@@ -35,8 +35,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "const-random",
  "getrandom 0.4.3",
  "once_cell",
+ "serde",
  "version_check",
  "zerocopy",
 ]
@@ -600,6 +602,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "castaway"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dec551ab6e7578819132c713a93c022a05d60159dc86e7a7050223577484c55a"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "cbc"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -702,6 +713,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
+name = "compact_str"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79fcda08c33bb58b97008b2cdada6622500e949e060f5913361763121abd2416"
+dependencies = [
+ "castaway",
+ "cfg-if",
+ "itoa",
+ "static_assertions",
+ "zmij",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -716,6 +740,25 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "const-random"
+version = "0.1.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d38d4bb3e79c716fd0330d8da84171b0135e59e01076e99f22b75a64c56e952c"
+dependencies = [
+ "const-random-macro",
+]
+
+[[package]]
+name = "const-random-macro"
+version = "0.1.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
+dependencies = [
+ "getrandom 0.4.3",
+ "tiny-keccak",
+]
 
 [[package]]
 name = "convert_case"
@@ -2625,8 +2668,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-ai"
-version = "3.5.1"
-source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.5.1#898595e8da6bd0a2c77a6d7f818073bfed8bac28"
+version = "3.6.0"
+source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.6.0#0d38e7536f1421e0ab32e96e9639ee4fe9517278"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2640,16 +2683,16 @@ dependencies = [
 
 [[package]]
 name = "jouleon-core"
-version = "3.1.0"
-source = "git+https://github.com/jouleon/jouleon-core?tag=v3.1.0#41cad59bf6b3533013de567cdd79fdc50c99c3bb"
+version = "3.2.0"
+source = "git+https://github.com/jouleon/jouleon-core?tag=v3.2.0#1da4567a5e24f294cbefd1ef5796f706e4a1fba3"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "jouleon-fem2d"
-version = "3.0.1"
-source = "git+https://github.com/jouleon/jouleon-fem2d?tag=v3.0.1#13e2ed7100a474b1003e28a65001773c3b840153"
+version = "3.0.2"
+source = "git+https://github.com/jouleon/jouleon-fem2d?tag=v3.0.2#9b1632d9cd4855e8df0b9e50f8ccec6bdd3284f6"
 dependencies = [
  "jouleon-core",
  "num-complex",
@@ -2659,21 +2702,22 @@ dependencies = [
 
 [[package]]
 name = "jouleon-io"
-version = "3.2.2"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.2#3077b65b332b6678a1d9c5d5156d9361bdf0ffba"
+version = "4.0.0"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v4.0.0#419a9e11168b0edcc6c7522881786d82c415e733"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
  "jouleon-library",
  "jouleon-surrogate",
+ "rhai",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "jouleon-library"
-version = "3.1.1"
-source = "git+https://github.com/jouleon/jouleon-library?tag=v3.1.1#4657e5ce669a11654517804acad2a679fedd275f"
+version = "3.1.2"
+source = "git+https://github.com/jouleon/jouleon-library?tag=v3.1.2#d1d317f17cc1eb78043ae599f5b058fdfe129cc0"
 dependencies = [
  "jouleon-core",
  "pdf-extract",
@@ -2683,7 +2727,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.1.7"
+version = "3.1.8"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -2700,8 +2744,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-surrogate"
-version = "3.2.2"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v3.2.2#3077b65b332b6678a1d9c5d5156d9361bdf0ffba"
+version = "4.0.0"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v4.0.0#419a9e11168b0edcc6c7522881786d82c415e733"
 dependencies = [
  "burn",
  "jouleon-core",
@@ -2710,8 +2754,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-vcs"
-version = "3.0.5"
-source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.5#1eba40dfdccc4f622cefc14a91c205995daa4a65"
+version = "3.0.6"
+source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.6#eeb598ee59800c2a16bb31d5804745f0103fc1a2"
 dependencies = [
  "gix",
  "gix-pack",
@@ -3606,6 +3650,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
 
 [[package]]
+name = "rhai"
+version = "1.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3925b784c0bee6542637e425ed7511a63257bf11b7ecf51ffd845e2d24d9163"
+dependencies = [
+ "ahash",
+ "bitflags 2.13.2",
+ "compact_str",
+ "num-traits",
+ "once_cell",
+ "rhai_codegen",
+ "smallvec",
+ "smartstring",
+ "thin-vec",
+ "web-time",
+]
+
+[[package]]
+name = "rhai_codegen"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d9661edb4a4b8145b017582d634c5eb88ff1a5284a5aa701f83a28f0657a826"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "rmcp"
 version = "3.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3859,6 +3932,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "smartstring"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fb72c633efbaa2dd666986505016c32c3044395ceaf881518399d2f4127ee29"
+dependencies = [
+ "autocfg",
+ "static_assertions",
+ "version_check",
+]
+
+[[package]]
 name = "socket2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3908,6 +3992,12 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "static_assertions"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stringprep"
@@ -3968,6 +4058,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-vec"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6a4b9ba8738cb4a4f399d37e266becfd475e75eb73425b87a05a2f2039ba63e"
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3999,6 +4095,15 @@ dependencies = [
  "quick-error",
  "weezl",
  "zune-jpeg",
+]
+
+[[package]]
+name = "tiny-keccak"
+version = "2.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c9d3793400a45f954c52e73d068316d76b6f4e36977e3fcebb13a2721e80237"
+dependencies = [
+ "crunchy",
 ]
 
 [[package]]
