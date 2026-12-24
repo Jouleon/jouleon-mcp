@@ -1,5 +1,5 @@
 {
-  "format_version": 13,
+  "format_version": 14,
   "name": "Example: buck 48 V → 12 V, 10-min drive cycle on a heat sink (mode 4)",
   "units": "si",
   "parts": [

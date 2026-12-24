@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.8] - 2026-12-23
+
+### Changed
+
+- Pin jouleon-ai 3.6.0: `schematic_simulate` takes a `controller`, a script that closes the control
+  loop. The names of the tools stay the same.
+
 ## [3.1.7] - 2026-12-23
 
 ### Changed

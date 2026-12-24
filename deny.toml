@@ -38,6 +38,12 @@ exceptions = [
     { crate = "jouleon-mcp", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-surrogate", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-vcs", allow = ["AGPL-3.0-or-later"] },
+    # rhai (controller scripts of jouleon-io) lists smartstring as a dependency in every build, but
+    # uses compact_str (MIT) instead of it with the feature that jouleon-io sets: no code of it is
+    # linked.
+    { crate = "smartstring", allow = ["MPL-2.0"] },
+    # Public domain dedication; build-time only (rhai -> ahash -> const-random, a proc macro).
+    { crate = "tiny-keccak", allow = ["CC0-1.0"] },
 ]
 
 [advisories]
