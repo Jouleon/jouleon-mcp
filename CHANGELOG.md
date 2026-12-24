@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.10] - 2026-12-24
+
+### Changed
+
+- Pin jouleon-ai 3.8.0: new tool `import_plecs_model` (values of a PLECS thermal model of a
+  MOSFET). It reads a local file named by the client and writes nothing.
+
 ## [3.1.9] - 2026-12-24
 
 ### Changed

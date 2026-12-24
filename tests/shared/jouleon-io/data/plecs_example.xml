@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generic example with round numbers, not a real part. -->
+<SemiconductorLibrary xmlns="http://www.plexim.com/xml/semiconductors/" version="1.3">
+  <Package class="MOSFET with Diode" vendor="Jouleon" partnumber="example-sic-mosfet">
+    <Constants>
+      <Constant><Name>Rref</Name><Description>Reference gate resistance</Description><Value>4</Value></Constant>
+    </Constants>
+    <Variables>
+      <Variable><Name>v</Name><Description>Drain-source voltage (V)</Description><MinValue>0</MinValue><MaxValue>1200</MaxValue></Variable>
+      <Variable><Name>T</Name><Description>Junction temperature</Description><MinValue>-55</MinValue><MaxValue>175</MaxValue></Variable>
+      <Variable><Name>Rgon</Name><Description>Turn-on gate resistance (Ohm)</Description><DefaultValue>4</DefaultValue><MinValue>2</MinValue><MaxValue>20</MaxValue></Variable>
+      <Variable><Name>Vgson</Name><Description>Turn-on gate voltage (V)</Description><DefaultValue>18</DefaultValue><MinValue>15</MinValue><MaxValue>20</MaxValue></Variable>
+      <Variable><Name>Vgsoff</Name><Description>Turn-off gate voltage (V)</Description><MinValue>-5</MinValue><MaxValue>0</MaxValue></Variable>
+    </Variables>
+    <CustomTables>
+      <Table1D>
+        <Name>EonVsRg(Vds=800)</Name>
+        <XAxis>2 10 20</XAxis>
+        <FunctionValues scale="1">1 1.8 2.8</FunctionValues>
+      </Table1D>
+      <Table2D>
+        <Name>IV(Vgs,25C)</Name>
+        <XAxis>0 50 100</XAxis>
+        <YAxis>15 20</YAxis>
+        <FunctionValues scale="1">
+          <YDimension>0 2.5 5</YDimension>
+          <YDimension>0 2 4</YDimension>
+        </FunctionValues>
+      </Table2D>
+      <Table3D>
+        <Name>IV_3rd(Temp,Vgs)</Name>
+        <XAxis>-100 -50 0</XAxis>
+        <YAxis>25 175</YAxis>
+        <ZAxis>-5 0</ZAxis>
+        <FunctionValues scale="1">
+          <ZDimension>
+            <YDimension>-5 -4 0</YDimension>
+            <YDimension>-6 -4.5 0</YDimension>
+          </ZDimension>
+          <ZDimension>
+            <YDimension>-4 -3 0</YDimension>
+            <YDimension>-5 -3.5 0</YDimension>
+          </ZDimension>
+        </FunctionValues>
+      </Table3D>
+    </CustomTables>
+    <SemiconductorData type="MOSFET with Diode">
+      <TurnOnLoss>
+        <ComputationMethod>Table and formula</ComputationMethod>
+        <Formula>E*(lookup('EonVsRg(Vds=800)',Rgon)/lookup('EonVsRg(Vds=800)',Rref))*(1 + 1e-3*(T - 25))</Formula>
+        <CurrentAxis>0 50 100</CurrentAxis>
+        <VoltageAxis>400 800</VoltageAxis>
+        <TemperatureAxis>25</TemperatureAxis>
+        <Energy scale="0.001">
+          <Temperature>
+            <Voltage>0 0.1 0.3</Voltage>
+            <Voltage>0 0.2 0.6</Voltage>
+          </Temperature>
+        </Energy>
+      </TurnOnLoss>
+      <TurnOffLoss>
+        <ComputationMethod>Table only</ComputationMethod>
+        <Formula></Formula>
+        <CurrentAxis>0 50 100</CurrentAxis>
+        <VoltageAxis>400 800</VoltageAxis>
+        <TemperatureAxis>25 175</TemperatureAxis>
+        <Energy scale="0.001">
+          <Temperature>
+            <Voltage>0 0.04 0.1</Voltage>
+            <Voltage>0 0.08 0.2</Voltage>
+          </Temperature>
+          <Temperature>
+            <Voltage>0 0.05 0.2</Voltage>
+            <Voltage>0 0.1 0.4</Voltage>
+          </Temperature>
+        </Energy>
+      </TurnOffLoss>
+      <ConductionLoss gate="on">
+        <ComputationMethod>Formula only</ComputationMethod>
+        <Formula>lookup('IV(Vgs,25C)',i,Vgson)*(1+0.004*(T-25))</Formula>
+      </ConductionLoss>
+      <ConductionLoss gate="off">
+        <ComputationMethod>Formula only</ComputationMethod>
+        <Formula>lookup('IV_3rd(Temp,Vgs)',i,T,Vgsoff)</Formula>
+      </ConductionLoss>
+      <ThermalBehavior/>
+      <ThermalChain type="Cauer">
+        <RCElement R="0.1" C="0.01"/>
+        <RCElement R="0.4" C="0.1"/>
+      </ThermalChain>
+    </SemiconductorData>
+    <Comment>
+      <Line>Example comment</Line>
+      <Line></Line>
+    </Comment>
+  </Package>
+</SemiconductorLibrary>

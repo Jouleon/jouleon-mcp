@@ -424,6 +424,11 @@ async fn tools_call_v2_tools_match_direct_calls() {
             json!({ "topology": "buck", "v_in": 48.0, "v_out": 12.0, "i_out": 20.0, "l": 4.7e-6,
                     "c_out": 2e-4, "f_sw": 2e5 }),
         ),
+        (
+            "import_plecs_model",
+            json!({ "xml": include_str!("shared/jouleon-io/data/plecs_example.xml"),
+                    "i": 50.0, "v": 800.0, "t_j": 125.0 }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();

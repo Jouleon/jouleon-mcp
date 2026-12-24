@@ -35,6 +35,10 @@ Since 3.1.9 `controller_design` gives the gains and stability margins of a digit
 voltage controller for a buck or boost converter, and `schematic_simulate` with a `controller`
 returns overshoot, undershoot and settling time after each load step (`controller.steps`).
 
+Since 3.1.10 `import_plecs_model` gives E_on, E_off, R_DS(on) and R_th,jc from a PLECS thermal
+model of a MOSFET, as `file` or as `xml`. With `file` the server reads that local file with your
+user rights; it is not limited to a folder. Nothing is saved.
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code
