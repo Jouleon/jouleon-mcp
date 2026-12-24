@@ -2668,8 +2668,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-ai"
-version = "3.9.0"
-source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.9.0#13ea2532b416b72a009bb512466198ebb3c8e393"
+version = "3.10.0"
+source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.10.0#455852f54a9846c2bb56a74423f830531cd90681"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2702,8 +2702,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-io"
-version = "4.3.0"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v4.3.0#5227b22ce07c15d81dc1d05e39d700a9ae11a395"
+version = "4.3.1"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v4.3.1#34f96eb194a329d5a2837812d93363d9c1c77710"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2717,8 +2717,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-library"
-version = "3.2.0"
-source = "git+https://github.com/jouleon/jouleon-library?tag=v3.2.0#346a1f6b450f0327e79b6c6eafb452f812cfcf07"
+version = "3.3.0"
+source = "git+https://github.com/jouleon/jouleon-library?tag=v3.3.0#4b658cfb3fd3d1fd0109e0bbd5aa3b71a3ef16ba"
 dependencies = [
  "jouleon-core",
  "pdf-extract",
@@ -2728,7 +2728,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.1.11"
+version = "3.1.12"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -2745,8 +2745,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-surrogate"
-version = "4.3.0"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v4.3.0#5227b22ce07c15d81dc1d05e39d700a9ae11a395"
+version = "4.3.1"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v4.3.1#34f96eb194a329d5a2837812d93363d9c1c77710"
 dependencies = [
  "burn",
  "jouleon-core",
@@ -2755,8 +2755,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-vcs"
-version = "3.0.9"
-source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.9#a8cf503939ab160d8d47acb2ba7ce7733ea7d012"
+version = "3.0.10"
+source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.0.10#c85a3a33495485c2103eba7117b728f6cefb9e95"
 dependencies = [
  "gix",
  "gix-pack",
