@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.11] - 2026-12-24
+
+### Changed
+
+- Pin jouleon-ai 3.9.0: new tools `double_pulse_test` and `switching_edge` (switching with a real
+  MOSFET model). They read and write no files.
+
 ## [3.1.10] - 2026-12-24
 
 ### Changed

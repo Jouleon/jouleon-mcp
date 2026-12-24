@@ -39,6 +39,10 @@ Since 3.1.10 `import_plecs_model` gives E_on, E_off, R_DS(on) and R_th,jc from a
 model of a MOSFET, as `file` or as `xml`. With `file` the server reads that local file with your
 user rights; it is not limited to a folder. Nothing is saved.
 
+Since 3.1.11 `double_pulse_test` gives E_on, E_off, E_rec, slopes and peaks of a MOSFET in a half
+bridge with a real device model, and `switching_edge` calculates one edge of a schematic again
+with real MOSFETs. Both take datasheet values or a built-in example device.
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code

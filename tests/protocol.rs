@@ -429,6 +429,12 @@ async fn tools_call_v2_tools_match_direct_calls() {
             json!({ "xml": include_str!("shared/jouleon-io/data/plecs_example.xml"),
                     "i": 50.0, "v": 800.0, "t_j": 125.0 }),
         ),
+        (
+            "double_pulse_test",
+            json!({ "device": "example-detailed-sic-1200v", "v_bus": 800.0, "i_load": 30.0,
+                    "drive": { "v_on": 15, "v_off": -4, "r_g_on": 10, "r_g_off": 5 },
+                    "l_loop": 2e-8 }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
