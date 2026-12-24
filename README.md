@@ -31,6 +31,10 @@ parameters. Every number of the result is a kernel run except the `estimate` obj
 checked points (`surrogate.checked`), which are the surrogate's predictions before the run.
 Inputs and result: [docs/surrogate.md](https://github.com/jouleon/jouleon/blob/main/docs/surrogate.md#interfaces).
 
+Since 3.1.9 `controller_design` gives the gains and stability margins of a digital PI or PID
+voltage controller for a buck or boost converter, and `schematic_simulate` with a `controller`
+returns overshoot, undershoot and settling time after each load step (`controller.steps`).
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code

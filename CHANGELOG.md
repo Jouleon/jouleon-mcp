@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.9] - 2026-12-24
+
+### Changed
+
+- Pin jouleon-ai 3.7.0: new tool `controller_design` (gains and margins of a PI or PID voltage
+  controller), and `schematic_simulate` with a controller evaluates load steps (`controller.steps`).
+
 ## [3.1.8] - 2026-12-23
 
 ### Changed
