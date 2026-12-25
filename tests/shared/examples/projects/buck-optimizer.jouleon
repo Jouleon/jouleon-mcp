@@ -1,5 +1,5 @@
 {
-  "format_version": 14,
+  "format_version": 15,
   "name": "Example: buck 48 V → 12 V, 30 A, L = 10 µH, switching frequency optimum",
   "units": "si",
   "parts": [

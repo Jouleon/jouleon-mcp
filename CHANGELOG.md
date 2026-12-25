@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.14] - 2026-12-25
+
+### Changed
+
+- Pin jouleon-ai 3.11.0: `evaluate_project` returns the output capacitor (RMS current, ESR loss,
+  ripple) and the inductor of more topologies, `magnetics_design` accepts the boost excitation.
+
 ## [3.1.13] - 2026-12-25
 
 ### Changed
