@@ -1,5 +1,5 @@
 {
-  "format_version": 14,
+  "format_version": 15,
   "name": "Example: buck 48 V → 12 V, 20 A, 200 kHz, gapped EE-core inductor design",
   "units": "si",
   "parts": [
