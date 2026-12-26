@@ -43,6 +43,10 @@ Since 3.1.11 `double_pulse_test` gives E_on, E_off, E_rec, slopes and peaks of a
 bridge with a real device model, and `switching_edge` calculates one edge of a schematic again
 with real MOSFETs. Both take datasheet values or a built-in example device.
 
+Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a hand-drawn circuit
+(parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
+open questions and the converters the circuit matches, and nothing is saved.
+
 Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
 
 ## Connect Claude Code

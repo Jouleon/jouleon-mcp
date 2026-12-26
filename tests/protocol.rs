@@ -182,6 +182,7 @@ async fn tools_call_magnetics_tools_match_direct_calls() {
         "field2d_field_map",
         "field2d_thermal",
         "field2d_transient",
+        "propose_schematic",
     ] {
         assert!(
             tools.iter().any(|t| t["name"] == name),

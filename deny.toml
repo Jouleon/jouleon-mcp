@@ -36,6 +36,7 @@ exceptions = [
     { crate = "jouleon-io", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-library", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-mcp", allow = ["AGPL-3.0-or-later"] },
+    { crate = "jouleon-sketch", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-surrogate", allow = ["AGPL-3.0-or-later"] },
     { crate = "jouleon-vcs", allow = ["AGPL-3.0-or-later"] },
     # rhai (controller scripts of jouleon-io) lists smartstring as a dependency in every build, but
