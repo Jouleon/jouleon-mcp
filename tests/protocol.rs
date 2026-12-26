@@ -436,6 +436,16 @@ async fn tools_call_v2_tools_match_direct_calls() {
                     "drive": { "v_on": 15, "v_off": -4, "r_g_on": 10, "r_g_off": 5 },
                     "l_loop": 2e-8 }),
         ),
+        (
+            "propose_schematic",
+            json!({ "image_width": 400, "image_height": 300,
+                    "parts": [
+                        { "name": "V1", "kind": "voltage_source", "box": [50, 100, 90, 200],
+                          "first_pin": "top", "text": "10V" },
+                        { "name": "R1", "kind": "resistor", "box": [300, 100, 330, 200],
+                          "text": "1k" }],
+                    "nets": [["V1.plus", "R1.a"], ["V1.minus", "R1.b"]] }),
+        ),
     ];
     for (k, (name, args)) in cases.into_iter().enumerate() {
         let expected = jouleon_ai::tools::call(name, &args).unwrap();
