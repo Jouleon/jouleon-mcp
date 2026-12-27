@@ -1,7 +1,7 @@
 [package]
 name = "jouleon-mcp"
 description = "Jouleon MCP server (Model Context Protocol)"
-version = "3.4.0"
+version = "3.5.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/jouleon/jouleon-mcp"
