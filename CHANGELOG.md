@@ -4,6 +4,13 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-27
+
+### Added
+
+- Tool `conducted_emission` (jouleon-ai 3.14.0): disturbance voltage of a drawn converter at an
+  artificial network from 150 kHz to 30 MHz, with margins to limits.
+
 ## [3.3.1] - 2026-12-27
 
 ### Security

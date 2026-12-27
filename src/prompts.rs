@@ -320,7 +320,8 @@ fn new_circuit(args: &JsonObject) -> Result<GetPromptResult, ErrorData> {
          schematic editor.\n\
          6. Report the component values, the simulated values with units and the limits: switches \
          and diodes are piecewise linear here, so switching losses are not included. For those \
-         use switching_edge, double_pulse_test or the loss tool of the topology.\n\n{rule}",
+         use switching_edge, double_pulse_test or the loss tool of the topology. For the \
+         conducted emission (EMC) use conducted_emission.\n\n{rule}",
         rule = NO_CALCULATION_RULE,
     );
     Ok(result("New circuit, simulated and drawn", text, None))
@@ -396,6 +397,7 @@ mod tests {
             "schematic_simulate",
             "switching_edge",
             "double_pulse_test",
+            "conducted_emission",
         ] {
             assert!(text.contains(tool) && names.contains(&tool), "{tool}");
         }
