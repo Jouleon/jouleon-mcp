@@ -18,21 +18,28 @@
 //! before it reaches the MCP handler. Loopback binding alone does not stop other local
 //! processes or users; the token does. The desktop app and `jouleon mcp --http` always use one
 //! ([`generate_token`]); the functions without a token remain for tests and embedding.
+//!
+//! Limits: at most 128 open connections (further ones wait until one closes) and 100 sessions
+//! (then `503 Service Unavailable` for requests without a session), 30 s for the header of a
+//! request, also between two requests on one connection. A session without traffic ends after 5
+//! minutes. When the system refuses a new connection, e.g. because the process has no file
+//! descriptors left, the server goes on after a short pause.
 
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore};
 
 use crate::JouleonServer;
 
@@ -41,6 +48,30 @@ pub const MCP_PATH: &str = "/mcp";
 
 /// Default TCP port of `jouleon mcp --http`.
 pub const DEFAULT_PORT: u16 = 8765;
+
+/// What one server takes on; keeps a client from using up its memory or file descriptors.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    /// Open connections (count). An MCP client holds one or two.
+    connections: usize,
+    /// Open sessions (count, some 50 KB each). One per client that has not signed off, and
+    /// `rmcp` ends a session after [`SESSION_IDLE`] without traffic.
+    sessions: usize,
+    /// Longest wait for the complete header of a request.
+    header: Duration,
+}
+
+const LIMITS: Limits = Limits {
+    connections: 128,
+    sessions: 100,
+    header: Duration::from_secs(30),
+};
+
+/// A session without traffic ends after this time.
+const SESSION_IDLE: Duration = Duration::from_secs(300);
+
+/// Pause after a failed `accept`, so that the loop does not spin while the cause lasts.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// Host names that are always accepted in the `Host` header (any port).
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
@@ -158,6 +189,17 @@ fn unauthorized() -> HttpResponse {
     r
 }
 
+fn too_many_sessions() -> HttpResponse {
+    let mut r = Response::new(
+        Full::new(Bytes::from_static(
+            b"Service Unavailable: too many open MCP sessions; close one or try again in a few minutes",
+        ))
+        .boxed(),
+    );
+    *r.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    r
+}
+
 fn not_found() -> HttpResponse {
     let mut r = Response::new(
         Full::new(Bytes::from_static(b"Not Found: the MCP endpoint is /mcp")).boxed(),
@@ -166,7 +208,8 @@ fn not_found() -> HttpResponse {
     r
 }
 
-/// Serves MCP over Streamable HTTP on an already bound listener until the listener fails.
+/// Serves MCP over Streamable HTTP on an already bound listener until the future is dropped; an
+/// error only if the listener has no address.
 ///
 /// The endpoint is `http://<listener address>/mcp`. Each connection runs in its own task on
 /// the current tokio runtime. Must run inside a tokio runtime. Useful for tests (bind port 0
@@ -191,20 +234,49 @@ pub async fn serve_http_on_auth(
     listener: TcpListener,
     token: Option<String>,
 ) -> std::io::Result<()> {
+    serve(server, listener, token, LIMITS, |_| ()).await
+}
+
+/// The accept loop. `on_accept_error` gets every failed `accept`; the server goes on.
+async fn serve(
+    server: JouleonServer,
+    listener: TcpListener,
+    token: Option<String>,
+    limits: Limits,
+    on_accept_error: impl Fn(&std::io::Error),
+) -> std::io::Result<()> {
     let token: Option<Arc<str>> = token.map(Arc::from);
     let bind = listener.local_addr()?.ip();
+    let mut sessions = LocalSessionManager::default();
+    sessions.session_config.keep_alive = Some(SESSION_IDLE);
+    let sessions = Arc::new(sessions);
     let service = StreamableHttpService::new(
         move || Ok(server.clone()),
-        Arc::new(LocalSessionManager::default()),
+        sessions.clone(),
         config_for(bind),
     );
+    let connections = Arc::new(Semaphore::new(limits.connections));
     loop {
-        let (stream, _peer) = listener.accept().await?;
+        // Before `accept`: a connection over the limit waits in the backlog of the system.
+        let Ok(permit) = connections.clone().acquire_owned().await else {
+            unreachable!("the semaphore is never closed");
+        };
+        let stream = match listener.accept().await {
+            Ok((stream, _peer)) => stream,
+            Err(e) => {
+                on_accept_error(&e);
+                tokio::time::sleep(ACCEPT_PAUSE).await;
+                continue;
+            }
+        };
         let service = service.clone();
+        let sessions = sessions.clone();
         let token = token.clone();
         tokio::spawn(async move {
+            let _permit = permit;
             let handler = hyper::service::service_fn(move |req: Request<Incoming>| {
                 let mut service = service.clone();
+                let sessions = sessions.clone();
                 let token = token.clone();
                 async move {
                     if req.uri().path() != MCP_PATH {
@@ -215,11 +287,19 @@ pub async fn serve_http_on_auth(
                             return Ok(unauthorized());
                         }
                     }
+                    // Only a request without a session can open one.
+                    if !req.headers().contains_key("mcp-session-id")
+                        && sessions.sessions.read().await.len() >= limits.sessions
+                    {
+                        return Ok(too_many_sessions());
+                    }
                     tower_service::Service::call(&mut service, req).await
                 }
             });
             // A failed connection (client went away, malformed HTTP) only ends that connection.
             let _ = hyper::server::conn::http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(limits.header)
                 .serve_connection(TokioIo::new(stream), handler)
                 .await;
         });
@@ -255,7 +335,10 @@ pub fn serve_http_auth(
             let listener = TcpListener::bind(addr).await?;
             let local = listener.local_addr()?;
             eprintln!("jouleon MCP server listening on http://{local}{MCP_PATH}");
-            serve_http_on_auth(server, listener, token).await
+            serve(server, listener, token, LIMITS, |e| {
+                eprintln!("jouleon MCP server: cannot accept a connection: {e}");
+            })
+            .await
         })
 }
 
@@ -352,6 +435,8 @@ pub fn spawn_http_auth(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
 
     #[test]
     fn loopback_bind_allows_loopback_hosts_only() {
@@ -411,5 +496,140 @@ mod tests {
         let c = config_for("0.0.0.0".parse().unwrap());
         assert!(c.allowed_hosts.is_empty());
         assert_eq!(c.allowed_origins, LOOPBACK_ORIGINS);
+    }
+
+    /// A server with `limits` on a free port of 127.0.0.1; counts the failed `accept`s.
+    async fn start(limits: Limits) -> (SocketAddr, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let failed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = failed.clone();
+        tokio::spawn(serve(
+            JouleonServer::new(),
+            listener,
+            None,
+            limits,
+            move |_| {
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            },
+        ));
+        (addr, failed)
+    }
+
+    /// Status line and headers of the reply to an `initialize` request on a new connection,
+    /// `None` if none comes within `wait`.
+    async fn initialize(addr: SocketAddr, wait: Duration) -> Option<String> {
+        tokio::time::timeout(wait, async {
+            let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#;
+            let request = format!(
+                "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: application/json, text/event-stream\r\n\
+                 Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let mut s = TcpStream::connect(addr).await.unwrap();
+            s.write_all(request.as_bytes()).await.unwrap();
+            let mut reply = Vec::new();
+            while !reply.windows(4).any(|w| w == b"\r\n\r\n") {
+                assert_ne!(s.read_buf(&mut reply).await.unwrap(), 0, "no reply");
+            }
+            String::from_utf8_lossy(&reply).into_owned()
+        })
+        .await
+        .ok()
+    }
+
+    const LONG: Duration = Duration::from_secs(10);
+
+    /// Idle and half-sent connections are closed after the header timeout and free their place.
+    #[tokio::test]
+    async fn idle_connections_make_room_again() {
+        let (addr, _) = start(Limits {
+            connections: 4,
+            header: Duration::from_millis(500),
+            ..LIMITS
+        })
+        .await;
+        let mut idle = Vec::new();
+        for k in 0..4 {
+            let mut s = TcpStream::connect(addr).await.unwrap();
+            if k % 2 == 0 {
+                s.write_all(b"POST /mcp HTTP/1.1\r\nHost:").await.unwrap();
+            }
+            idle.push(s);
+        }
+        // All places are taken: no answer yet, but one as soon as the idle ones are closed.
+        assert_eq!(initialize(addr, Duration::from_millis(100)).await, None);
+        let reply = initialize(addr, LONG).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    }
+
+    #[tokio::test]
+    async fn sessions_over_the_limit_are_refused_until_one_is_closed() {
+        let (addr, _) = start(Limits {
+            sessions: 3,
+            ..LIMITS
+        })
+        .await;
+        let mut last = String::new();
+        for _ in 0..3 {
+            last = initialize(addr, LONG).await.unwrap();
+            assert!(last.starts_with("HTTP/1.1 200"), "{last}");
+        }
+        let refused = initialize(addr, LONG).await.unwrap();
+        assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+
+        let id = last
+            .lines()
+            .find_map(|l| l.strip_prefix("mcp-session-id: "))
+            .unwrap();
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let delete = format!(
+            "DELETE /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nMcp-Session-Id: {id}\r\nConnection: close\r\n\r\n"
+        );
+        s.write_all(delete.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        s.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 2"), "{reply}");
+        let reply = initialize(addr, LONG).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    }
+
+    /// A process without free file descriptors goes on serving once some are free. The test runs
+    /// itself again with a low limit, which applies to the whole process.
+    #[cfg(unix)]
+    #[test]
+    fn the_server_survives_running_out_of_file_descriptors() {
+        const CHILD: &str = "JOULEON_MCP_TEST_FEW_DESCRIPTORS";
+        if std::env::var_os(CHILD).is_none() {
+            let out = std::process::Command::new("sh")
+                .args(["-c", r#"ulimit -n 48 && exec "$0" "$@""#])
+                .arg(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "http::tests::the_server_survives_running_out_of_file_descriptors",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && text.contains("1 passed"), "{text}");
+            return;
+        }
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (addr, failed) = start(LIMITS).await;
+                let mut open = Vec::new();
+                while let Ok(s) = TcpStream::connect(addr).await {
+                    open.push(s);
+                }
+                tokio::time::sleep(3 * ACCEPT_PAUSE).await;
+                assert!(failed.load(std::sync::atomic::Ordering::Relaxed) > 0);
+                drop(open);
+                let reply = initialize(addr, LONG).await.unwrap();
+                assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+            });
     }
 }
