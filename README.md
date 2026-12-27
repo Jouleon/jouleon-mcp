@@ -133,11 +133,12 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp \
   `Mcp-Session-Id`); every other path answers `404`. The startup line on stderr names the URL;
   `--port 0` picks a free port.
 - Bearer token (since v2.7.0): every request must carry `Authorization: Bearer <token>`,
-  otherwise `401 Unauthorized`. The token comes from `--token`, the environment variable
-  `JOULEON_MCP_TOKEN`, or is generated at start (32 random bytes, 64 hex characters) and
-  printed to stderr. Loopback binding alone does not stop other local processes or users on
-  the same machine; the token does. `--no-token` switches it off and is only accepted with a
-  loopback `--bind`.
+  otherwise `401 Unauthorized`. The token comes from the environment variable
+  `JOULEON_MCP_TOKEN`, from `--token`, or is generated at start (32 random bytes, 64 hex
+  characters) and printed to stderr. Prefer the environment variable: other users of the machine
+  can see the arguments of a running program, and so a token given with `--token`. Loopback
+  binding alone does not stop other local processes or users on the same machine; the token does.
+  `--no-token` switches it off and is only accepted with a loopback `--bind`.
 - Binds `127.0.0.1` by default. `--bind` with a non-loopback address (e.g. `0.0.0.0`) exposes
   the server to the network behind the token, over plain HTTP (the token is not encrypted on
   the wire), and prints a warning to stderr.
@@ -148,6 +149,10 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp \
   no `Origin` (Claude Code, scripts) are not affected. With an unspecified bind (`0.0.0.0`,
   `::`) the `Host` check is off, because the server cannot know its external names; the
   `Origin` check stays on.
+- Limits: 128 open connections (further ones wait until one closes) and 100 open sessions (then
+  `503 Service Unavailable`; a session without traffic ends after 5 minutes). The header of a
+  request must arrive within 30 s, and a connection without a request is closed after 30 s;
+  clients open a new one. If the system refuses a new connection, the server goes on.
 
 ### From the desktop app
 

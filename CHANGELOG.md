@@ -4,6 +4,17 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.1] - 2026-12-27
+
+### Security
+
+- The HTTP server limits what clients can take: 128 open connections, 100 open sessions, 30 s for
+  the header of a request. When the system refuses a new connection, the server goes on instead of
+  ending.
+- README: pass the token in `JOULEON_MCP_TOKEN` rather than with `--token`, which other users of the
+  machine can see in the list of processes.
+- jouleon-ai 3.13.1: checked paths of file tools, limits for the memory of circuit runs.
+
 ## [3.3.0] - 2026-12-27
 
 ### Added
