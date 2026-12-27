@@ -15,7 +15,7 @@
 //! and `jouleon://project/{name}/result` (its `evaluate_project` result); when the desktop app
 //! hosts the server ([`JouleonServer::with_current_project`], [`http::spawn_http`]),
 //! `jouleon://project/current` is the project open in the app. Prompts
-//! ([`prompts`]): `loss_balance`, `size_heatsink`, `compare_parts`.
+//! ([`prompts`]): `loss_balance`, `size_heatsink`, `compare_parts`, `new_circuit`.
 //!
 //! The async runtime (tokio, current-thread) lives only in this crate; `jouleon-core` stays
 //! synchronous and free of threads.
@@ -47,7 +47,10 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 /// Instructions sent to the client in the `initialize` response.
 pub const INSTRUCTIONS: &str = "Jouleon calculates power losses and junction temperatures in \
-power electronics. Use list_components to see available parts, then a calculation tool. \
+power electronics and simulates circuits. Converter from a template: list_components shows the \
+parts, then a loss tool such as buck_losses. New circuit of any topology: simulate it with \
+transient_simulate, then schematic_create turns the same circuit into a schematic (*.jsch.json) \
+for the Jouleon app and schematic_simulate runs it. The server saves nothing. \
 Resources: jouleon://component/{id} and, with a project directory, jouleon://project/{name} \
 and jouleon://project/{name}/result; when the Jouleon app hosts the server, \
 jouleon://project/current is the project open in the app. Take every number from a tool or resource; never \

@@ -4,6 +4,20 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-27
+
+### Added
+
+- Tool `schematic_create` (jouleon-ai 3.13.0): a new circuit, as the `circuit` object of
+  `transient_simulate` or as SPICE text, becomes a placed schematic with voltage probes. It saves
+  nothing.
+- Prompt `new_circuit`: from a description to a simulated circuit and its schematic file.
+
+### Changed
+
+- The server instructions say how to create a new circuit.
+- README: ready-made packages and the step-by-step guide for Claude come first.
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

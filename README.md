@@ -1,8 +1,22 @@
 # jouleon-mcp
 
-MCP server (Model Context Protocol) for Jouleon, built on the official Rust SDK
+MCP server (Model Context Protocol) for Jouleon: AI clients such as Claude create and simulate
+circuits, calculate losses and temperatures and read projects, with Jouleon's own solvers on your
+computer.
+
+**You want to use Jouleon in Claude?** Follow the
+[step-by-step guide](https://github.com/jouleon/jouleon/wiki/MCP-Server). This repository is the server as
+a Rust library; ready to use you get it as
+
+| What | For | Where |
+| --- | --- | --- |
+| `jouleon-mcp-<version>.mcpb` | Claude Desktop on Windows, one file without a terminal | [releases](https://github.com/jouleon/jouleon/releases) of jouleon/jouleon, from v3.12.0 on |
+| `jouleon-cli-<version>-…` | Claude Code and other clients, program `jouleon` for Windows and Linux | the same releases |
+| Settings → "Enable MCP server" | clients that work with the project open in the app | the [Jouleon app](https://github.com/jouleon/jouleon-app) |
+
+The server is built on the official Rust SDK
 [`rmcp`](https://github.com/modelcontextprotocol/rust-sdk). Transports: stdio and Streamable
-HTTP. The server is started by the `jouleon` binary from `jouleon-cli`:
+HTTP. It is started by the `jouleon` binary from `jouleon-cli`:
 
 ```bash
 jouleon mcp          # stdio: reads JSON-RPC from stdin, writes to stdout, ends when stdin closes
@@ -47,11 +61,16 @@ Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a dra
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
 open questions and the converters the circuit matches, and nothing is saved.
 
-Building needs rustc 1.88 or newer (requirement of `rmcp` 3.x).
+Since 3.3.0 `schematic_create` turns a new circuit (the `circuit` object of `transient_simulate`, or
+SPICE text) into a placed schematic with voltage probes, and the prompt `new_circuit` leads from a
+description to the simulated schematic file. The server saves nothing; the client writes the file.
+
+Building needs rustc 1.95 or newer (`rust-version` in `Cargo.toml`).
 
 ## Connect Claude Code
 
-The server binary is the `jouleon` CLI of the umbrella repo
+The [guide](https://github.com/jouleon/jouleon/wiki/MCP-Server) shows the way with the ready-made program.
+From source: the server binary is the `jouleon` CLI of the umbrella repo
 [jouleon/jouleon](https://github.com/jouleon/jouleon). In a checkout of it, build or install the
 binary once, then register it:
 
@@ -132,7 +151,7 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp \
 
 ### From the desktop app
 
-The Jouleon app can host the same HTTP server: *Einstellungen → MCP-Server aktivieren* (off by
+The Jouleon app can host the same HTTP server: *Settings → Enable MCP server* (off by
 default; port field, default 8765, 0 picks a free port). The app shows the URL, its bearer
 token and the command to paste into Claude Code:
 
@@ -141,7 +160,7 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp --header "Auth
 ```
 
 The app binds `127.0.0.1` only and requires the token (created at the first start, kept across
-app starts in `mcp_server.json`, replaced with *Neues Token*). The project open in the editor is the read-only resource
+app starts in `mcp_server.json`, replaced with *New token*). The project open in the editor is the read-only resource
 `jouleon://project/current`; every edit in the app is visible to the next `resources/read`.
 Agents cannot change the project. In code: `JouleonServer::with_current_project` with a
 `CurrentProject` handle, and `spawn_http_auth` runs the server on its own thread until
@@ -197,6 +216,7 @@ estimate or interpolate values itself.
 | --- | --- | --- |
 | `loss_balance` | `project` | validate and evaluate the project, table of per-device losses (W) and `t_j_c` (°C), totals as returned |
 | `size_heatsink` | `project`, `t_j_max_c` (°C) | largest heat-sink thermal resistance (K/W) with every `t_j_c` ≤ `t_j_max_c`, by bisection over `evaluate_project` calls |
+| `new_circuit` | `description` | design a circuit from the description, simulate it with `transient_simulate`, turn it into a schematic with `schematic_create` and check it with `schematic_simulate` |
 | `compare_parts` | `topology` (`buck`, `half_bridge`, `b6`), `parts` (comma-separated ids, ≥ 2) | same operating point through `buck_losses` / `half_bridge_losses` / `b6_losses`, one call per part |
 
 With `--project-dir` the `project` argument must name an existing project; the file is
