@@ -2668,8 +2668,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-ai"
-version = "3.13.1"
-source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.13.1#6e7c5697b8c9f83127bb648627d1eabaf448f18b"
+version = "3.14.0"
+source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.14.0#55519301e8c89b0a0e40b0ebcc4d64115a8dd550"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2683,16 +2683,16 @@ dependencies = [
 
 [[package]]
 name = "jouleon-core"
-version = "3.7.0"
-source = "git+https://github.com/jouleon/jouleon-core?tag=v3.7.0#e531d2b2cf15505130c57a6fe7a42394fc730d4f"
+version = "3.8.0"
+source = "git+https://github.com/jouleon/jouleon-core?tag=v3.8.0#c36a04d5de0298639205cd6934cc7ce1e160316b"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "jouleon-fem2d"
-version = "3.0.8"
-source = "git+https://github.com/jouleon/jouleon-fem2d?tag=v3.0.8#6dc323aba1565dd89e436a22d4c7ad29fd79a495"
+version = "3.0.9"
+source = "git+https://github.com/jouleon/jouleon-fem2d?tag=v3.0.9#afad184c96acce003e6aa28afe0202dcdced8520"
 dependencies = [
  "jouleon-core",
  "num-complex",
@@ -2702,8 +2702,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-io"
-version = "5.1.1"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v5.1.1#8d38008d6afedf89d5770cca49eef09203cedd40"
+version = "6.0.0"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v6.0.0#d800842412523461730904fd0861954276b6f1ea"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2718,8 +2718,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-library"
-version = "3.4.2"
-source = "git+https://github.com/jouleon/jouleon-library?tag=v3.4.2#6658b027997613cb3ad13e5ae58eddc4f1e5ff7d"
+version = "3.5.0"
+source = "git+https://github.com/jouleon/jouleon-library?tag=v3.5.0#25919fa5fe3013e0dc904f514db14d9d8546a8cb"
 dependencies = [
  "jouleon-core",
  "pdf-extract",
@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.3.1"
+version = "3.4.0"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -2746,16 +2746,16 @@ dependencies = [
 
 [[package]]
 name = "jouleon-sketch"
-version = "5.1.1"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v5.1.1#8d38008d6afedf89d5770cca49eef09203cedd40"
+version = "6.0.0"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v6.0.0#d800842412523461730904fd0861954276b6f1ea"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "jouleon-surrogate"
-version = "5.1.1"
-source = "git+https://github.com/jouleon/jouleon-io?tag=v5.1.1#8d38008d6afedf89d5770cca49eef09203cedd40"
+version = "6.0.0"
+source = "git+https://github.com/jouleon/jouleon-io?tag=v6.0.0#d800842412523461730904fd0861954276b6f1ea"
 dependencies = [
  "burn",
  "jouleon-core",
@@ -2764,8 +2764,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-vcs"
-version = "3.1.3"
-source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.1.3#7c0ae1eb7fbcd8bd086feb164a8b7b6f7df9f1fe"
+version = "3.1.4"
+source = "git+https://github.com/jouleon/jouleon-vcs?tag=v3.1.4#755b4651b457cfee1e4687ee019a5e46454f8653"
 dependencies = [
  "gix",
  "gix-pack",
