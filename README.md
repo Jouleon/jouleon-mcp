@@ -136,9 +136,9 @@ claude mcp add --transport http jouleon http://127.0.0.1:8765/mcp \
   otherwise `401 Unauthorized`. The token comes from the environment variable
   `JOULEON_MCP_TOKEN`, from `--token`, or is generated at start (32 random bytes, 64 hex
   characters) and printed to stderr. Prefer the environment variable: other users of the machine
-  can see the arguments of a running program, and so a token given with `--token`. Loopback binding alone does not stop other local processes or users on
-  the same machine; the token does. `--no-token` switches it off and is only accepted with a
-  loopback `--bind`.
+  can see the arguments of a running program, and so a token given with `--token`. Loopback
+  binding alone does not stop other local processes or users on the same machine; the token does.
+  `--no-token` switches it off and is only accepted with a loopback `--bind`.
 - Binds `127.0.0.1` by default. `--bind` with a non-loopback address (e.g. `0.0.0.0`) exposes
   the server to the network behind the token, over plain HTTP (the token is not encrypted on
   the wire), and prints a warning to stderr.

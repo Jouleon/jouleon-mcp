@@ -259,7 +259,7 @@ async fn serve(
     loop {
         // Before `accept`: a connection over the limit waits in the backlog of the system.
         let Ok(permit) = connections.clone().acquire_owned().await else {
-            unreachable!("the semaphore is never closed");
+            return Ok(()); // only if the semaphore were closed, which nobody does
         };
         let stream = match listener.accept().await {
             Ok((stream, _peer)) => stream,
@@ -561,6 +561,31 @@ mod tests {
         assert_eq!(initialize(addr, Duration::from_millis(100)).await, None);
         let reply = initialize(addr, LONG).await.unwrap();
         assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    }
+
+    /// The header timeout does not end a stream on which the client waits for messages.
+    #[tokio::test]
+    async fn an_open_event_stream_outlives_the_header_timeout() {
+        let header = Duration::from_millis(200);
+        let (addr, _) = start(Limits { header, ..LIMITS }).await;
+        let reply = initialize(addr, LONG).await.unwrap();
+        let id = reply
+            .lines()
+            .find_map(|l| l.strip_prefix("mcp-session-id: "))
+            .unwrap();
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let get = format!(
+            "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nMcp-Session-Id: {id}\r\n\r\n"
+        );
+        s.write_all(get.as_bytes()).await.unwrap();
+        let mut got = Vec::new();
+        let closed = tokio::time::timeout(5 * header, async {
+            while s.read_buf(&mut got).await.unwrap() != 0 {}
+        })
+        .await;
+        let got = String::from_utf8_lossy(&got);
+        assert!(got.starts_with("HTTP/1.1 200"), "{got}");
+        assert!(closed.is_err(), "the server closed the stream: {got}");
     }
 
     #[tokio::test]
