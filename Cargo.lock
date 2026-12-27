@@ -2668,8 +2668,8 @@ dependencies = [
 
 [[package]]
 name = "jouleon-ai"
-version = "3.12.0"
-source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.12.0#f5421172ef151da41c6e02345d46907f2380c43e"
+version = "3.13.0"
+source = "git+https://github.com/jouleon/jouleon-ai?tag=v3.13.0#036ae0b88b671524d8a312c8898930660f8c93e4"
 dependencies = [
  "jouleon-core",
  "jouleon-fem2d",
@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",

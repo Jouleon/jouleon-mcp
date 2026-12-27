@@ -385,6 +385,14 @@ async fn tools_call_v2_tools_match_direct_calls() {
             "optimize_design",
             json!({ "project": example("buck-optimizer.jouleon"), "mode": "sweep", "points": 4 }),
         ),
+        (
+            "schematic_create",
+            json!({ "title": "RC", "probes": ["out"], "circuit": { "elements": [
+                { "kind": "voltage_source", "name": "V1", "nodes": ["in", "0"], "v": 10.0 },
+                { "kind": "resistor", "name": "R1", "nodes": ["in", "out"], "r": 1000.0 },
+                { "kind": "capacitor", "name": "C1", "nodes": ["out", "0"], "c": 1e-6 }
+            ]} }),
+        ),
         ("schematic_to_netlist", json!({ "schematic": schematic })),
         (
             "schematic_simulate",

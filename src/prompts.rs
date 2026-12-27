@@ -85,6 +85,19 @@ pub fn list() -> Vec<Prompt> {
             ]),
         )
         .with_title("Compare parts"),
+        Prompt::new(
+            "new_circuit",
+            Some(
+                "Design a new circuit from a description, simulate it and turn it into a Jouleon \
+                 schematic file (transient_simulate, schematic_create, schematic_simulate)",
+            ),
+            Some(vec![arg(
+                "description",
+                "What the circuit should do, with its operating point, e.g. SEPIC converter from \
+                 24 V to 12 V, 2 A, 200 kHz",
+            )]),
+        )
+        .with_title("New circuit"),
     ]
 }
 
@@ -284,6 +297,35 @@ fn compare_parts(args: &JsonObject) -> Result<GetPromptResult, ErrorData> {
     ))
 }
 
+fn new_circuit(args: &JsonObject) -> Result<GetPromptResult, ErrorData> {
+    let description = get(args, "description")?;
+    let text = format!(
+        "Design a new circuit in Jouleon and simulate it: {description}\n\n\
+         Steps:\n\
+         1. Choose the topology. If the operating point (voltages, load, switching frequency) is \
+         not complete, ask the user. Component values that the user did not give are a design \
+         choice of yours: list them and say so. The tool converter_filter_design gives the \
+         inductor and the output capacitor of the topologies it knows.\n\
+         2. Write the circuit as the circuit object of the tool transient_simulate and simulate \
+         it. Start the capacitors and inductors near the expected operating point (v0, i0), run \
+         until the waveforms repeat and sample whole switching periods at the end of the run \
+         (sample_grid) for the values you report. Keep the result small: no max_points unless \
+         you need a waveform, max_events 0.\n\
+         3. Compare the simulated values with what the user asked for. If they do not fit, change \
+         the circuit and simulate again.\n\
+         4. Create the schematic with the tool schematic_create from the same circuit, with a \
+         title and probes on the nodes that matter, and check it once with schematic_simulate.\n\
+         5. Give the user the returned schematic object unchanged as the file <name>.jsch.json \
+         (write the file if you can, otherwise show the JSON). The Jouleon app opens it in the \
+         schematic editor.\n\
+         6. Report the component values, the simulated values with units and the limits: switches \
+         and diodes are piecewise linear here, so switching losses are not included. For those \
+         use switching_edge, double_pulse_test or the loss tool of the topology.\n\n{rule}",
+        rule = NO_CALCULATION_RULE,
+    );
+    Ok(result("New circuit, simulated and drawn", text, None))
+}
+
 /// Builds the prompt `name` with `args` (`prompts/get`).
 ///
 /// An unknown prompt or a missing or invalid argument is `invalid_params` (-32602).
@@ -296,6 +338,7 @@ pub fn get_prompt(
         "loss_balance" => loss_balance(args, src),
         "size_heatsink" => size_heatsink(args, src),
         "compare_parts" => compare_parts(args),
+        "new_circuit" => new_circuit(args),
         _ => Err(ErrorData::invalid_params(
             format!("unknown prompt: {name}"),
             None,
@@ -322,7 +365,8 @@ mod tests {
     fn every_listed_prompt_can_be_built() {
         let args = obj(json!({
             "project": "buck", "t_j_max_c": "125",
-            "topology": "buck", "parts": "example-si-100v, example-si-100v"
+            "topology": "buck", "parts": "example-si-100v, example-si-100v",
+            "description": "SEPIC converter from 24 V to 12 V, 2 A, 200 kHz"
         }));
         for p in list() {
             let r = get_prompt(&p.name, &args, ProjectSources::default()).unwrap();
@@ -335,6 +379,25 @@ mod tests {
         let names: Vec<&str> = jouleon_ai::tools::specs().iter().map(|s| s.name).collect();
         for (_, tool) in TOPOLOGY_TOOLS {
             assert!(names.contains(&tool), "{tool}");
+        }
+    }
+
+    #[test]
+    fn new_circuit_names_the_description_and_existing_tools() {
+        let args = obj(json!({ "description": "SEPIC converter from 24 V to 12 V" }));
+        let r = get_prompt("new_circuit", &args, ProjectSources::default()).unwrap();
+        let text = text(&r);
+        assert!(text.contains("SEPIC converter from 24 V to 12 V"));
+        let names: Vec<&str> = jouleon_ai::tools::specs().iter().map(|s| s.name).collect();
+        for tool in [
+            "converter_filter_design",
+            "transient_simulate",
+            "schematic_create",
+            "schematic_simulate",
+            "switching_edge",
+            "double_pulse_test",
+        ] {
+            assert!(text.contains(tool) && names.contains(&tool), "{tool}");
         }
     }
 
@@ -359,6 +422,7 @@ mod tests {
                 "compare_parts",
                 json!({ "topology": "buck", "parts": "example-si-100v,nope" }),
             ),
+            ("new_circuit", json!({ "description": " " })),
             ("nope", json!({})),
         ];
         for (name, args) in bad {

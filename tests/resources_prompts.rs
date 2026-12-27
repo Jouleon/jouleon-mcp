@@ -316,6 +316,7 @@ async fn prompts_are_listed_with_arguments() {
         ("loss_balance", vec!["project"]),
         ("size_heatsink", vec!["project", "t_j_max_c"]),
         ("compare_parts", vec!["topology", "parts"]),
+        ("new_circuit", vec!["description"]),
     ];
     assert_eq!(got.len(), expected.len(), "{r}");
     for ((name, args), (en, ea)) in got.iter().zip(expected) {
