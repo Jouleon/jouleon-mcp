@@ -13,6 +13,7 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
   ending.
 - README: pass the token in `JOULEON_MCP_TOKEN` rather than with `--token`, which other users of the
   machine can see in the list of processes.
+- jouleon-ai 3.13.1: checked paths of file tools, limits for the memory of circuit runs.
 
 ## [3.3.0] - 2026-12-27
 
