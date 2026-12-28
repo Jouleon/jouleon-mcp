@@ -4,6 +4,16 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.0] - 2026-12-28
+
+### Added
+
+- `radiated_emission` takes currents from the circuit of a project (jouleon-ai 3.18.0).
+
+### Changed
+
+- Project files have format 19 (jouleon-io 10.0.0).
+
 ## [3.7.0] - 2026-12-28
 
 ### Added
