@@ -66,6 +66,12 @@ margin of a drawn filter, and `emc_trade_off` compares disturbance and losses ov
 and switching frequency. The designed filter is a starting point: its parasitics are assumed values,
 and the allowed leakage current comes from the safety standard of the equipment.
 
+Since 3.6.0 `signal_analysis` gives harmonics, THD, active, apparent and reactive power and power factor
+of signals of a circuit, and compares the mains current with the limits of IEC 61000-3-2 and
+IEC 61000-3-12. `field2d_stray_field` gives the flux density around conductors and coils over the
+distance and the voltage induced in another circuit. `conducted_emission` also calculates sine PWM
+inverters and circuits at the mains, with quasi-peak and average readings of a receiver model.
+
 Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a drawn circuit
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
 open questions and the converters the circuit matches, and nothing is saved.
