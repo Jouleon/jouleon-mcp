@@ -74,7 +74,8 @@ inverters and circuits at the mains, with quasi-peak and average readings of a r
 
 Since 3.7.0 `radiated_emission` estimates the field strength at 1 m, 3 m or 10 m from the common-mode
 current of a cable or the current of a small loop, and gives the current that is allowed up to a limit
-(30 MHz to 300 MHz). It needs no schematic and is an estimate, not a measurement.
+(30 MHz to 300 MHz). It needs no schematic and is an estimate, not a measurement. Since 3.8.0 the current can also come from the
+circuit of a project with an artificial network and real switching edges.
 
 Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a drawn circuit
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
