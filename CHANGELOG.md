@@ -10,6 +10,10 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 
 - A calculation ends when the client cancels its request or closes the connection (#23).
 
+### Changed
+
+- Pin jouleon-ai 3.19.0.
+
 ## [3.8.0] - 2026-12-28
 
 ### Added
