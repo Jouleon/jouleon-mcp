@@ -4,6 +4,18 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.0] - 2026-12-28
+
+### Added
+
+- Tools `circuit_losses` (losses and junction temperatures of an own circuit, also over time, with a drawn thermal
+  network) and `nonlinear_characteristic` (inductor that saturates, capacitor that depends on the voltage) of
+  jouleon-ai 3.20.0 (jouleon/jouleon#421 to #424).
+
+### Changed
+
+- Project files have format 20 (jouleon-io 11.0.0).
+
 ## [3.8.1] - 2026-12-28
 
 ### Fixed
