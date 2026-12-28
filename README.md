@@ -28,6 +28,9 @@ jouleon mcp --http --project-dir ~/jouleon-projects
 
 Both transports use the same handler, the same tools, resources and prompts.
 
+A calculation ends when the client cancels its request (`notifications/cancelled`) or closes the
+connection. After the end of stdin the server still sends answers that are ready, for at most 5 s.
+
 The tools are the ones from `jouleon_ai::tools::specs()` (e.g. `list_components`,
 `buck_losses`, `get_component`, `evaluate_project`); the server adds no tool logic of its own. All numbers are SI units
 (V, A, W, Hz, K/W), temperatures in °C, as stated in each tool description.
