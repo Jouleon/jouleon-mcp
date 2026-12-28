@@ -321,7 +321,7 @@ fn new_circuit(args: &JsonObject) -> Result<GetPromptResult, ErrorData> {
          6. Report the component values, the simulated values with units and the limits: switches \
          and diodes are piecewise linear here, so switching losses are not included. For those \
          use switching_edge, double_pulse_test or the loss tool of the topology. For the \
-         conducted emission (EMC) use conducted_emission.\n\n{rule}",
+         conducted emission (EMC) use conducted_emission, for a filter emc_filter_design.\n\n{rule}",
         rule = NO_CALCULATION_RULE,
     );
     Ok(result("New circuit, simulated and drawn", text, None))
@@ -398,6 +398,7 @@ mod tests {
             "switching_edge",
             "double_pulse_test",
             "conducted_emission",
+            "emc_filter_design",
         ] {
             assert!(text.contains(tool) && names.contains(&tool), "{tool}");
         }

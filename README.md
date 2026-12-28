@@ -60,6 +60,12 @@ with real MOSFETs. Both take datasheet values or a built-in example device.
 Since 3.4.0 `conducted_emission` calculates the disturbance voltage of a drawn converter at an
 artificial network (LISN) and its distance to EMC limits. It is no proof that a limit is met.
 
+Since 3.5.0 `emc_filter_design` designs an EMC filter for these limits, draws it into the schematic
+and calculates again, `emc_filter_response` gives insertion loss, output impedance and stability
+margin of a drawn filter, and `emc_trade_off` compares disturbance and losses over gate resistance
+and switching frequency. The designed filter is a starting point: its parasitics are assumed values,
+and the allowed leakage current comes from the safety standard of the equipment.
+
 Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a drawn circuit
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
 open questions and the converters the circuit matches, and nothing is saved.
