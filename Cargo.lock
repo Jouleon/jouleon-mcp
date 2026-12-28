@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "jouleon-mcp"
-version = "3.8.0"
+version = "3.8.1"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
