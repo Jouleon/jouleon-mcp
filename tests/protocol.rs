@@ -609,3 +609,59 @@ async fn tools_call_optimize_design_with_the_surrogate_matches_the_direct_call()
         .await;
     assert_eq!(r["result"]["isError"], true, "{r}");
 }
+
+/// Starts a simulation that takes minutes, then ends it with `end` and returns how long the
+/// server's runtime still needed to end. Dropping a runtime waits for the calculations on its
+/// blocking pool, so this is the time until the calculation has stopped.
+fn time_to_stop(end: &'static str) -> std::time::Duration {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let client = runtime.block_on(async {
+        let (mut c, _server, _) = initialized().await;
+        let args = json!({
+            "circuit": { "elements": [
+                { "kind": "voltage_source", "name": "V1", "nodes": ["in", "0"], "v": 10.0 },
+                { "kind": "resistor", "name": "R1", "nodes": ["in", "out"], "r": 1000.0 },
+                { "kind": "capacitor", "name": "C1", "nodes": ["out", "0"], "c": 1e-6 }
+            ]},
+            "t_stop": 1000.0, "dt_max": 1e-6,
+            "probes": [{ "name": "v_c", "kind": "voltage", "nodes": ["out", "0"] }]
+        });
+        c.send(json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": { "name": "transient_simulate", "arguments": args } }))
+            .await;
+        // The server still answers while it calculates.
+        let r = c.request(6, "ping", json!({})).await;
+        assert!(r["result"].is_object(), "{r}");
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!c.pending.contains_key(&5), "the simulation is too short");
+        if end == "cancel" {
+            c.send(
+                json!({ "jsonrpc": "2.0", "method": "notifications/cancelled",
+                "params": { "requestId": 5 } }),
+            )
+            .await;
+            let r = c.request(7, "ping", json!({})).await;
+            assert!(r["result"].is_object(), "{r}");
+        }
+        c
+    });
+    let t = std::time::Instant::now();
+    drop(runtime);
+    drop(client);
+    t.elapsed()
+}
+
+#[test]
+fn a_cancelled_request_stops_its_calculation() {
+    let t = time_to_stop("cancel");
+    assert!(t.as_secs_f64() < 3.0, "{t:?}");
+}
+
+#[test]
+fn a_calculation_stops_with_its_connection() {
+    let t = time_to_stop("drop");
+    assert!(t.as_secs_f64() < 3.0, "{t:?}");
+}

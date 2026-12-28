@@ -8,7 +8,8 @@
 //! The server only maps MCP requests to [`jouleon_ai::tools`]: `tools/list` is derived from
 //! [`jouleon_ai::tools::specs`] and `tools/call` forwards to [`jouleon_ai::tools::call`], so
 //! every tool has exactly one definition, shared with the built-in assistant. There is no tool
-//! logic and no physics here.
+//! logic and no physics here. A calculation ends when the client cancels its request or closes
+//! the connection.
 //!
 //! Resources ([`resources`]): `jouleon://component/{id}` (the `get_component` result) and, when
 //! the server has a project directory, `jouleon://project/{name}` (a `.jouleon` file, read-only)
@@ -23,6 +24,7 @@
 //! Connecting a client is described in the README of this crate.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 pub mod http;
@@ -121,15 +123,52 @@ impl JouleonServer {
     }
 
     /// Runs this server on stdin/stdout until the client closes stdin, on a single-threaded
-    /// tokio runtime. Entry point of `jouleon mcp`.
+    /// tokio runtime. Entry point of `jouleon mcp`. Calculations that still run then are not
+    /// waited for.
     pub fn run_stdio(self) -> std::io::Result<()> {
-        tokio::runtime::Builder::new_current_thread()
+        let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
-            .build()?
-            .block_on(async {
-                let (stdin, stdout) = rmcp::transport::stdio();
-                self.run(stdin, stdout).await
-            })
+            .build()?;
+        let result = runtime.block_on(async {
+            let (stdin, stdout) = rmcp::transport::stdio();
+            self.run(stdin, stdout).await
+        });
+        // Dropping the runtime would wait for a calculation that does not look at its flag.
+        runtime.shutdown_background();
+        result
+    }
+}
+
+/// Sets the cancel flag of a calculation when the request that started it ends in any way:
+/// answered, cancelled by the client or dropped with the connection.
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Runs `f`, which calls tools, for one request. It can compute for minutes (field tools,
+/// sweeps), so it runs on tokio's blocking pool, and the server's single runtime thread keeps
+/// serving other requests and sessions meanwhile. When the client cancels the request or the
+/// connection ends, the calculation stops too ([`jouleon_ai::tools::cancellable`]). A panic in
+/// `f` becomes an internal error; `what` names the work in it.
+async fn calculate<T: Send + 'static>(
+    what: &str,
+    context: &RequestContext<RoleServer>,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ErrorData> {
+    let cancel = CancelOnDrop(Arc::new(AtomicBool::new(false)));
+    let flag = cancel.0.clone();
+    let task = tokio::task::spawn_blocking(move || jouleon_ai::tools::cancellable(&flag, f));
+    match context.ct.run_until_cancelled(task).await {
+        Some(r) => r.map_err(|e| ErrorData::internal_error(format!("{what} failed: {e}"), None)),
+        // The client gets no answer to a request that it cancelled.
+        None => Err(ErrorData::internal_error(
+            format!("{what} was cancelled"),
+            None,
+        )),
     }
 }
 
@@ -187,7 +226,7 @@ impl ServerHandler for JouleonServer {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let name = request.name.as_ref();
         if !jouleon_ai::tools::specs().iter().any(|t| t.name == name) {
@@ -198,13 +237,11 @@ impl ServerHandler for JouleonServer {
             ));
         }
         let args = Value::Object(request.arguments.unwrap_or_default());
-        // A tool call can compute for seconds (field tools, sweeps). It runs on tokio's
-        // blocking pool, so the server's single runtime thread keeps serving other requests
-        // and sessions meanwhile. A panic in the tool becomes an internal error.
         let tool = name.to_string();
-        let outcome = tokio::task::spawn_blocking(move || jouleon_ai::tools::call(&tool, &args))
-            .await
-            .map_err(|e| ErrorData::internal_error(format!("tool {name} failed: {e}"), None))?;
+        let outcome = calculate(&format!("tool {name}"), &context, move || {
+            jouleon_ai::tools::call(&tool, &args)
+        })
+        .await?;
         // Tool errors are results with isError, so the model can read and correct them.
         let result = match outcome {
             // MCP requires `structuredContent` to be a JSON object; other results (e.g. the
@@ -239,9 +276,16 @@ impl ServerHandler for JouleonServer {
     async fn read_resource(
         &self,
         request: ReadResourceRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        let contents = resources::read(&request.uri, self.project_sources())?;
+        // The result of a project is calculated when it is read.
+        let server = self.clone();
+        let uri = request.uri;
+        let what = format!("resource {uri}");
+        let contents = calculate(&what, &context, move || {
+            resources::read(&uri, server.project_sources())
+        })
+        .await??;
         Ok(ReadResourceResult::new(vec![contents]).into())
     }
 
