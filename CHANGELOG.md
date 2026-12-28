@@ -4,6 +4,17 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.0] - 2026-12-28
+
+### Added
+
+- Tool `radiated_emission` (jouleon-ai 3.17.0): estimate of the radiated emission of cables and loops at 1 m,
+  3 m and 10 m, allowed current and field strength next to limits.
+
+### Changed
+
+- Project files have format 18 (jouleon-io 9.0.0).
+
 ## [3.6.0] - 2026-12-28
 
 ### Added
