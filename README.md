@@ -80,6 +80,11 @@ current of a cable or the current of a small loop, and gives the current that is
 (30 MHz to 300 MHz). It needs no schematic and is an estimate, not a measurement. Since 3.8.0 the current can also come from the
 circuit of a project with an artificial network and real switching edges.
 
+Since 3.9.0 `circuit_losses` gives the losses and junction temperatures of the own circuit of a project, in the
+steady state or over time, with the heat sink of the project or a thermal network drawn in the schematic.
+`nonlinear_characteristic` prepares an inductor that saturates (from a core, data sheet values or a curve) or a
+capacitor whose capacitance depends on the voltage; `transient_simulate` and `schematic_create` take the result.
+
 Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a drawn circuit
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
 open questions and the converters the circuit matches, and nothing is saved.
