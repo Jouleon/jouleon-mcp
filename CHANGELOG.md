@@ -4,6 +4,18 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.0] - 2026-12-29
+
+### Added
+
+- New inputs of the tools of jouleon-ai 3.22.0: `e_on_tc` and `e_off_tc` of a MOSFET, `c_oss` of the flyback, `l_lk` of the
+  push-pull, `method` of the CLLC and the bidirectional CLL.
+
+### Changed
+
+- Losses of the CLLC, bidirectional CLL, push-pull and flyback follow jouleon-core 4.0.0.
+- Pin the building blocks of Jouleon 3.17.1 (project format 22).
+
 ## [3.10.0] - 2026-12-29
 
 ### Added

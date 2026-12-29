@@ -546,7 +546,7 @@ async fn tools_call_cllc_losses_matches_the_direct_call() {
                       "i_ref": 15.0, "v_ref": 400.0 });
     let args = json!({ "v_in": 400.0, "v_out": 380.0, "n": 1.0, "l_r1": 3e-5, "c_r1": 3.75e-8,
                        "l_r2": 3e-5, "c_r2": 3.75e-8, "l_m": 1.5e-4, "f_sw": 162e3,
-                       "primary_device": fet, "secondary_device": fet });
+                       "method": "fha", "primary_device": fet, "secondary_device": fet });
     let expected = jouleon_ai::tools::call("cllc_losses", &args).unwrap();
     let r = c
         .request(
