@@ -4,6 +4,18 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.0] - 2026-12-29
+
+### Added
+
+- Tool `circuit_frequency_response` (Bode data, input and output impedance, loop gain with margins of an own circuit,
+  jouleon/jouleon#427) of jouleon-ai 3.21.0. The circuit tools take thyristors with a firing angle (#426) and controllers
+  that set frequency, phase shift, switch states and comparator thresholds (#425).
+
+### Changed
+
+- Project files have format 21 (jouleon-io 12.0.0).
+
 ## [3.9.2] - 2026-12-29
 
 ### Changed
