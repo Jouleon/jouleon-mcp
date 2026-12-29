@@ -85,6 +85,12 @@ steady state or over time, with the heat sink of the project or a thermal networ
 `nonlinear_characteristic` prepares an inductor that saturates (from a core, data sheet values or a curve) or a
 capacitor whose capacitance depends on the voltage; `transient_simulate` and `schematic_create` take the result.
 
+Since 3.10.0 `circuit_frequency_response` gives Bode data of the own circuit of a project with its real switching:
+response of signals to a source, duty cycle, phase shift or switching frequency, input and output impedance, and
+the loop gain of the controller with crossover and margins. `transient_simulate`, `schematic_simulate` and `circuit_losses`
+take thyristors with a firing angle and give the hold-off time of each; a controller can also set the switching
+frequency, a phase shift or firing angle and the switch states, and comparators call it between the samples.
+
 Since 3.2.0 `propose_schematic` turns what the client sees in a picture of a drawn circuit
 (parts with boxes, writing, connections) into a schematic. It is unconfirmed: the result lists the
 open questions and the converters the circuit matches, and nothing is saved.
