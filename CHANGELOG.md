@@ -4,6 +4,18 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.12.0] - 2026-12-29
+
+### Added
+
+- New inputs of the tools of jouleon-ai 3.23.0: `freewheel` of a MOSFET (freewheeling device of the E_on test, second
+  turn-on energy, `recovery_free`), `recovery` of a diode, `e_on_diode` of `import_plecs_model` (jouleon/jouleon#466).
+- The results name per switch how the turn-on energy fits the freewheeling device (`turn_on`) and warn about a mismatch.
+
+### Changed
+
+- Pin the building blocks of Jouleon 3.17.2 (project format 23).
+
 ## [3.11.0] - 2026-12-29
 
 ### Added
