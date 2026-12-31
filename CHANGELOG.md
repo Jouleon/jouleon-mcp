@@ -4,6 +4,17 @@ All notable changes to `jouleon-mcp` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.13.0] - 2026-12-31
+
+### Added
+
+- `circuit_losses` of jouleon-ai 3.24.0 gives the temperatures over time of a thermal network without semiconductor,
+  alone or next to a circuit; heat capacity and heat source have a second pin.
+
+### Changed
+
+- Pin jouleon-ai 3.24.0 and jouleon-library 5.0.2.
+
 ## [3.12.1] - 2026-12-30
 
 ### Changed
